@@ -16,7 +16,7 @@ Status date: 2026-11-28 · Repo: `oguenfoude/FocusAttendece` · Branch: `main`
 - [x] Spec — `docs/SPEC.md` written with 15 acceptance criteria, legal requirements, consolidation contract, task graph
 - [x] Design — RTL/backup UX state contract in SPEC §5.5; no separate design doc needed
 - [x] Build — daily backup/retention + safe restore + policy editor (Data/Application/tests); drawers/RTL/exports/startup (Desktop). Disjoint files, integrated. Consolidation package service is specified in SPEC.md but not implemented in this slice.
-- [x] Verify — build 0 warnings/0 errors, 133 tests passed (10 consecutive green runs), headless GUI no runtime errors, AR/FR 119 identical keys, live ZKTeco probe Verified with key 0, probe exit codes correct.
+- [x] Verify — clean build 0 warnings/0 errors, 159 tests passed twice, headless GUI no runtime errors, AR/FR 161 identical keys, dark theme pixel-verified. Live ZKTeco probe verified previously with key 0; terminal currently offline (ARP FAILED), so live gate is N/A environment.
 - [x] Review — reviewer found RTL shell-width blocker and 6 major findings; all fixed and re-reviewed, verdict SHIP.
 - [ ] Deploy — not requested; installers remain a later phase.
 

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net.Sockets;
 using FocusPlus.Domain.Entities;
 
 namespace FocusPlus.Hardware;
@@ -11,8 +12,19 @@ namespace FocusPlus.Hardware;
 public sealed class ZkNativeEngine : IZkEngine
 {
     private readonly int _timeoutMs;
+    private readonly Func<ZkEndpoint, bool, int, ZkProtocolClient> _clientFactory;
 
-    public ZkNativeEngine(int timeoutMs = 8000) => _timeoutMs = timeoutMs;
+    public ZkNativeEngine(int timeoutMs = 8000)
+        : this(timeoutMs, static (endpoint, udp, timeout) => new ZkProtocolClient(endpoint, udp, timeout))
+    {
+    }
+
+    /// <summary>Test seam: lets a test surface a transport failure before any socket is opened.</summary>
+    internal ZkNativeEngine(int timeoutMs, Func<ZkEndpoint, bool, int, ZkProtocolClient> clientFactory)
+    {
+        _timeoutMs = timeoutMs;
+        _clientFactory = clientFactory;
+    }
 
     public string Name => "ZKTeco native TCP/UDP 4370";
 
@@ -84,17 +96,13 @@ public sealed class ZkNativeEngine : IZkEngine
             var stopwatch = Stopwatch.StartNew();
             try
             {
-                using var client = new ZkProtocolClient(endpoint, udp, _timeoutMs);
+                using var client = _clientFactory(endpoint, udp, _timeoutMs);
                 client.Connect();
                 var connectMs = stopwatch.ElapsedMilliseconds;
                 var value = action(client, connectMs);
                 return HardwareResult<T>.Ok(value, $"{operation} OK ({Transport(udp)}, {stopwatch.ElapsedMilliseconds} ms)");
             }
-            catch (ZkException ex)
-            {
-                errors.Add($"{Transport(udp)}: {ex.Message}");
-            }
-            catch (Exception ex) when (ex is IOException or ObjectDisposedException or ArgumentException)
+            catch (Exception ex) when (IsTransportFailure(ex))
             {
                 errors.Add($"{Transport(udp)}: {ex.Message}");
             }
@@ -116,7 +124,7 @@ public sealed class ZkNativeEngine : IZkEngine
         {
             try
             {
-                using var client = new ZkProtocolClient(endpoint, udp, _timeoutMs);
+                using var client = _clientFactory(endpoint, udp, _timeoutMs);
                 client.Connect();
                 try
                 {
@@ -129,7 +137,7 @@ public sealed class ZkNativeEngine : IZkEngine
 
                 return HardwareResult.Ok($"{operation} command sent ({Transport(udp)}).");
             }
-            catch (ZkException ex)
+            catch (Exception ex) when (IsTransportFailure(ex))
             {
                 errors.Add($"{Transport(udp)}: {ex.Message}");
             }
@@ -139,6 +147,13 @@ public sealed class ZkNativeEngine : IZkEngine
     }
 
     private static string Transport(bool udp) => udp ? "UDP" : "TCP";
+
+    /// <summary>
+    /// Transport failures the engine reports as a failed <see cref="HardwareResult{T}"/> instead of
+    /// letting them escape the process. <see cref="SocketException"/> is not an <see cref="IOException"/>.
+    /// </summary>
+    private static bool IsTransportFailure(Exception ex) =>
+        ex is ZkException or SocketException or IOException or ObjectDisposedException or ArgumentException;
 
     private static DeviceSnapshot BuildSnapshot(ZkEndpoint endpoint, ZkProtocolClient client, long connectMs)
     {

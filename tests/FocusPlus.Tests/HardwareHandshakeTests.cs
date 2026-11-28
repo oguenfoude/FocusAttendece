@@ -72,6 +72,69 @@ public sealed class HardwareHandshakeTests
     }
 
     [Fact]
+    public void Client_ReadBufferV2_RejectsAShortChunk()
+    {
+        // A terminal that answers fewer bytes than requested must abort the read: a fixed
+        // stride would leave a zero-filled tail that parses as fake attendance records.
+        using var server = new FakeZkServer(requireCommKey: false, bufferedSize: 10_000, shortChunkBytes: 100);
+        using var client = new ZkProtocolClient(new ZkEndpoint("127.0.0.1", server.Port), udp: false, timeoutMs: 5000);
+        client.Connect();
+
+        var error = Assert.Throws<ZkException>(() => client.ReadBufferV2(ZkCommand.AttLogRrq, 0, 0));
+
+        Assert.Contains("Short buffered chunk", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(67_108_865)] // 64 MiB + 1
+    public void Client_ReadBufferV2_RejectsAnOutOfRangeSize(int bufferedSize)
+    {
+        Assert.Equal(67_108_864, ZkProtocolClient.MaxBufferSize);
+
+        using var server = new FakeZkServer(requireCommKey: false, bufferedSize: bufferedSize);
+        using var client = new ZkProtocolClient(new ZkEndpoint("127.0.0.1", server.Port), udp: false, timeoutMs: 5000);
+        client.Connect();
+
+        var error = Assert.Throws<ZkException>(() => client.ReadBufferV2(ZkCommand.AttLogRrq, 0, 0));
+
+        Assert.Contains("Rejected buffered read", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Client_ReadBufferV2_AssemblesEveryChunkWithoutAZeroFilledTail()
+    {
+        const int size = 100_000; // two chunks: 65472 then 34528
+        using var server = new FakeZkServer(requireCommKey: false, bufferedSize: size);
+        using var client = new ZkProtocolClient(new ZkEndpoint("127.0.0.1", server.Port), udp: false, timeoutMs: 10_000);
+        client.Connect();
+
+        var buffer = client.ReadBufferV2(ZkCommand.AttLogRrq, 0, 0);
+
+        Assert.Equal(size, buffer.Length);
+        for (var i = 0; i < size; i += 101)
+        {
+            Assert.Equal((byte)(i % 251), buffer[i]);
+        }
+
+        Assert.Equal((byte)(65_471 % 251), buffer[65_471]);
+        Assert.Equal((byte)(65_472 % 251), buffer[65_472]);
+        Assert.Equal((byte)((size - 1) % 251), buffer[size - 1]);
+    }
+
+    [Fact]
+    public async Task Engine_ReturnsAFailedResult_WhenTheTransportThrowsSocketException()
+    {
+        var engine = new ZkNativeEngine(250, (_, _, _) => throw new SocketException((int)SocketError.NetworkUnreachable));
+
+        var result = await engine.ReadSnapshotAsync(new ZkEndpoint("127.0.0.1", 4370));
+
+        Assert.False(result.Success);
+        Assert.Contains("TCP:", result.Message, StringComparison.Ordinal);
+        Assert.Contains("UDP:", result.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Scan_ClassifiesCommKeyProtectedTerminal()
     {
         using var server = new FakeZkServer(requireCommKey: true);
@@ -221,15 +284,19 @@ public sealed class HardwareHandshakeTests
         private readonly CancellationTokenSource _cts = new();
         private readonly bool _requireCommKey;
         private readonly int _expectedKey;
+        private readonly int? _bufferedSize;
+        private readonly int? _shortChunkBytes;
         private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly Thread _acceptThread;
         private readonly object _clientsLock = new();
         private readonly List<TcpClient> _clients = [];
 
-        public FakeZkServer(bool requireCommKey, int expectedKey = 12345)
+        public FakeZkServer(bool requireCommKey, int expectedKey = 12345, int? bufferedSize = null, int? shortChunkBytes = null)
         {
             _requireCommKey = requireCommKey;
             _expectedKey = expectedKey;
+            _bufferedSize = bufferedSize;
+            _shortChunkBytes = shortChunkBytes;
             _listener = new TcpListener(IPAddress.Loopback, 0);
             _listener.Start();
             Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
@@ -353,6 +420,35 @@ public sealed class HardwareHandshakeTests
                             Reply(stream, ZkCommand.AckOk, session, replyId, sizes);
                             break;
 
+                        case ZkCommand.PrepareBuffer:
+                            if (_bufferedSize is null)
+                            {
+                                Reply(stream, ZkCommand.AckError, session, replyId);
+                                break;
+                            }
+
+                            var prepared = new byte[5];
+                            prepared[0] = 1;
+                            ZkPacket.WriteInt32(prepared, 1, _bufferedSize.Value);
+                            Reply(stream, ZkCommand.PrepareData, session, replyId, prepared);
+                            break;
+
+                        case ZkCommand.ReadBuffer:
+                            var chunkOffset = payload.Length >= 8 ? ZkPacket.ReadInt32(payload, 0) : 0;
+                            var requested = payload.Length >= 8 ? ZkPacket.ReadInt32(payload, 4) : 0;
+                            var available = _bufferedSize is null
+                                ? 0
+                                : Math.Clamp(_bufferedSize.Value - chunkOffset, 0, Math.Max(0, requested));
+                            var delivered = _shortChunkBytes is null
+                                ? available
+                                : Math.Min(available, _shortChunkBytes.Value);
+                            Reply(stream, ZkCommand.AckData, session, replyId, BufferContent(chunkOffset, delivered));
+                            break;
+
+                        case ZkCommand.FreeData:
+                            Reply(stream, ZkCommand.AckOk, session, replyId);
+                            break;
+
                         case ZkCommand.Exit:
                             Reply(stream, ZkCommand.AckOk, session, replyId);
                             return;
@@ -374,6 +470,18 @@ public sealed class HardwareHandshakeTests
             var packet = ZkPacket.Build(code, session, replyId, payload ?? []);
             stream.Write(ZkPacket.FrameTcp(packet));
             stream.Flush();
+        }
+
+        /// <summary>Deterministic, position-dependent bytes: a zero-filled tail can never pass a content check.</summary>
+        private static byte[] BufferContent(int start, int count)
+        {
+            var data = new byte[Math.Max(0, count)];
+            for (var i = 0; i < data.Length; i++)
+            {
+                data[i] = (byte)((start + i) % 251);
+            }
+
+            return data;
         }
 
         public void Dispose()

@@ -3,8 +3,9 @@
              x:Class="FocusPlus.Desktop.Views.ShellView">
   <Grid x:Name="ShellRoot" ColumnDefinitions="224,*">
 
-    <!-- Sidebar: column 0 in French (LTR), column 1 in Arabic (RTL) -->
-    <Border x:Name="Sidebar" Grid.Column="0" Background="{DynamicResource EmeraldBrush}" Padding="18">
+    <!-- Sidebar stays in column 0: the root RightToLeft flow direction mirrors the grid,
+         so it renders on the right in Arabic and on the left in French. -->
+    <Border x:Name="Sidebar" Grid.Column="0" Background="{DynamicResource EmeraldSurfaceBrush}" Padding="18">
       <DockPanel>
         <StackPanel DockPanel.Dock="Top" Spacing="4">
           <TextBlock Text="FocusPlus" Foreground="White" FontSize="24" FontWeight="SemiBold" />

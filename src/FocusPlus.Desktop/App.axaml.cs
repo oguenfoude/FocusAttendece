@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using FocusPlus.Application;
 using FocusPlus.Application.Services;
@@ -17,6 +18,7 @@ public partial class App : Avalonia.Application
     public static AppHost Host { get; private set; } = null!;
     public static UiMessenger Messenger { get; private set; } = null!;
     public static bool IsArabic { get; private set; } = true;
+    public static bool IsDark { get; private set; }
 
     /// <summary>Root flow direction; every workspace inherits it unless it overrides a technical value.</summary>
     public static FlowDirection Direction =>
@@ -37,6 +39,11 @@ public partial class App : Avalonia.Application
         Lang.Load(IsArabic); // Arabic is the default until the persisted preference is read.
 
         var hostReady = InitializeHost();
+
+        // ApplyTheme is the single owner of RequestedThemeVariant. Set the persisted variant before
+        // any window is created so the first measure/arrange resolves already-dark resources.
+        ApplyTheme(hostReady
+            && string.Equals(Host.Settings.GetTheme(), "Dark", StringComparison.OrdinalIgnoreCase));
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
@@ -177,7 +184,20 @@ public partial class App : Avalonia.Application
         LanguageChanged?.Invoke();
     }
 
-    public static void RaiseThemeChanged(bool dark) => ThemeChanged?.Invoke(dark);
+    /// <summary>
+    /// Applies a light/dark variant to the whole application. Toggle call sites persist the
+    /// preference through SettingsService; this method only flips the variant and notifies views.
+    /// </summary>
+    public static void ApplyTheme(bool dark)
+    {
+        IsDark = dark;
+        if (Current is { } app)
+        {
+            app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        }
+
+        ThemeChanged?.Invoke(dark);
+    }
 
     private static void OnExit(object? sender, ControlledApplicationLifetimeExitEventArgs e)
     {

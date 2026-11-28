@@ -15,7 +15,7 @@ public interface IConnectionFactory
 /// <summary>Owns the SQLite file: WAL mode, migrations, integrity and information helpers.</summary>
 public sealed class Database : IConnectionFactory, IDisposable
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 3;
 
     private readonly string _connectionString;
 

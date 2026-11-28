@@ -1,3 +1,4 @@
+using Dapper;
 using FocusPlus.Application;
 using FocusPlus.Application.Services;
 using FocusPlus.Data.Repositories;
@@ -57,7 +58,7 @@ public sealed class ServiceTests
     }
 
     [Fact]
-    public async Task EmployeeSave_LinksExistingPunchesByPin()
+    public async Task EmployeeSave_DoesNotRewriteExistingPunches()
     {
         await using var context = new TestHost();
         var host = context.Host;
@@ -66,8 +67,52 @@ public sealed class ServiceTests
         var employee = new Employee { Matricule = "000010", DevicePin = "1001", FullNameAr = "موظف" };
         Assert.True(host.EmployeeDirectory.Save(employee, "tester").Success);
 
-        var punches = host.PunchRepo.GetForEmployee(employee.Id, Sunday, Sunday.AddDays(1));
-        Assert.Single(punches);
+        // Raw scans are never updated: the punch keeps EmployeeId NULL and the employee is
+        // resolved through PunchEmployeeLinks, so attendance still counts the scan.
+        using (var connection = host.Db.Open())
+        {
+            Assert.Null(connection.ExecuteScalar<string>("SELECT EmployeeId FROM Punches;"));
+            Assert.Equal(
+                employee.Id,
+                connection.ExecuteScalar<string>("SELECT EmployeeId FROM PunchEmployeeLinks;"));
+        }
+
+        var stored = Assert.Single(host.PunchRepo.GetForEmployee(employee.Id, Sunday, Sunday.AddDays(1)));
+        Assert.Equal("1001", stored.DevicePin);
+        Assert.Equal(employee.Id, stored.EmployeeId);
+    }
+
+    [Fact]
+    public async Task EmployeeSave_NewPunchesBindTheEmployeeAtInsert()
+    {
+        await using var context = new TestHost();
+        var host = context.Host;
+
+        var employee = new Employee { Matricule = "000011", DevicePin = "1002", FullNameAr = "موظف" };
+        Assert.True(host.EmployeeDirectory.Save(employee, "tester").Success);
+
+        Assert.Equal(1, host.PunchRepo.InsertBatch([MakePunch("1002", Sunday.AddHours(8))]));
+
+        var stored = Assert.Single(host.PunchRepo.GetForEmployee(employee.Id, Sunday, Sunday.AddDays(1)));
+        Assert.Equal("1002", stored.DevicePin);
+    }
+
+    [Fact]
+    public async Task EmployeeArchiveAndRestore_KeepPunchesIntact()
+    {
+        await using var context = new TestHost();
+        var host = context.Host;
+        var employee = CreateEmployee(host, "000012", "1003");
+        host.PunchRepo.InsertBatch([MakePunch("1003", Sunday.AddHours(8))]);
+
+        Assert.True(host.EmployeeDirectory.Archive(employee.Id, "test", "tester").Success);
+        Assert.True(host.EmployeeRepo.Get(employee.Id)!.IsArchived);
+
+        Assert.True(host.EmployeeDirectory.Restore(employee.Id, "tester").Success);
+        Assert.False(host.EmployeeRepo.Get(employee.Id)!.IsArchived);
+
+        var stored = Assert.Single(host.PunchRepo.GetForEmployee(employee.Id, Sunday, Sunday.AddDays(1)));
+        Assert.Equal(Sunday.AddHours(8), stored.PunchTimeLocal);
     }
 
     [Fact]
@@ -105,7 +150,24 @@ public sealed class ServiceTests
         Assert.NotNull(imported);
         Assert.Equal("2001", imported!.Matricule);
         Assert.Equal(device.Id, imported.PrimaryDeviceId);
-        Assert.Single(host.PunchRepo.GetForEmployee(imported.Id, Sunday, Sunday.AddDays(1)));
+
+        // Import never rewrites raw scans: the scan stored before the employee existed is
+        // resolved by a link row, so it counts for attendance while Punches.EmployeeId stays NULL.
+        using (var connection = host.Db.Open())
+        {
+            Assert.Null(connection.ExecuteScalar<string>("SELECT EmployeeId FROM Punches;"));
+            Assert.Equal(
+                imported.Id,
+                connection.ExecuteScalar<string>("SELECT EmployeeId FROM PunchEmployeeLinks;"));
+        }
+
+        var untouched = Assert.Single(host.PunchRepo.GetForEmployee(imported.Id, Sunday, Sunday.AddDays(1)));
+        Assert.Equal("2001", untouched.DevicePin);
+        Assert.Equal(imported.Id, untouched.EmployeeId);
+
+        // Scans pulled after the import are bound at insert time.
+        Assert.Equal(1, host.PunchRepo.InsertBatch([MakePunch("2001", Sunday.AddDays(1).AddHours(8), "SER-1")]));
+        Assert.Single(host.PunchRepo.GetForEmployee(imported.Id, Sunday.AddDays(1), Sunday.AddDays(2)));
 
         var privileged = host.EmployeeRepo.GetByPin("2002");
         Assert.Equal(14, privileged!.DevicePrivilege);
@@ -115,6 +177,33 @@ public sealed class ServiceTests
         Assert.Equal(0, second.Created);
         Assert.Equal(2, second.Updated);
         Assert.Equal(2, host.EmployeeRepo.Count());
+        Assert.Equal(imported.Id, Assert.Single(host.PunchRepo.GetByRange(Sunday, Sunday.AddDays(1))).EmployeeId);
+    }
+
+    [Fact]
+    public async Task PunchPulledBeforeEmployeeExists_IsLinkedWhenEmployeeArrives()
+    {
+        await using var context = new TestHost();
+        var host = context.Host;
+
+        host.PunchRepo.InsertBatch([MakePunch("3001", Sunday.AddHours(8))]);
+        Assert.Contains("3001", host.PunchRepo.GetUnresolvedPins());
+
+        var employee = new Employee { Matricule = "000300", DevicePin = "3001", FullNameAr = "موظف" };
+        Assert.True(host.EmployeeDirectory.Save(employee, "tester").Success);
+
+        Assert.Empty(host.PunchRepo.GetUnresolvedPins());
+
+        var punch = Assert.Single(host.PunchRepo.GetForEmployee(employee.Id, Sunday, Sunday.AddDays(1)));
+        Assert.Equal(employee.Id, punch.EmployeeId);
+        Assert.Equal("3001", punch.DevicePin);
+
+        var times = host.PunchRepo.GetPunchTimesByEmployee(Sunday, Sunday.AddDays(1));
+        Assert.Equal(new[] { Sunday.AddHours(8) }, times[employee.Id]);
+
+        // The link resolves the employee; the raw scan itself is still untouched.
+        using var connection = host.Db.Open();
+        Assert.Null(connection.ExecuteScalar<string>("SELECT EmployeeId FROM Punches;"));
     }
 
     [Fact]

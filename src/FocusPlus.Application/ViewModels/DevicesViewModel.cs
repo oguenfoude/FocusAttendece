@@ -63,6 +63,7 @@ public sealed class DevicesViewModel : ObservableObject
     private bool _isBusy;
     private bool _isDrawerOpen;
     private bool _isNewDevice;
+    private bool _showArchived;
     private string _editName = string.Empty;
     private string _editIp = string.Empty;
     private int _editPort = 4370;
@@ -215,6 +216,19 @@ public sealed class DevicesViewModel : ObservableObject
         private set => SetProperty(ref _isDrawerOpen, value);
     }
 
+    /// <summary>Includes archived terminals in the list so they can be inspected and restored.</summary>
+    public bool ShowArchived
+    {
+        get => _showArchived;
+        set
+        {
+            if (SetProperty(ref _showArchived, value))
+            {
+                ReloadDevices();
+            }
+        }
+    }
+
     public bool IsNewDevice
     {
         get => _isNewDevice;
@@ -282,24 +296,43 @@ public sealed class DevicesViewModel : ObservableObject
         try
         {
             var arabic = _host.Session.IsArabic;
-            var devices = await Task.Run(() => _host.Devices.GetDevices()).ConfigureAwait(true);
-            var selectedId = SelectedDevice?.Model.Id;
-
-            Devices.Clear();
-            foreach (var device in devices)
-            {
-                Devices.Add(new DeviceCardVm(device, _host.Devices.GetStatus(device.Id), arabic));
-            }
-
-            SelectedDevice = Devices.FirstOrDefault(d => d.Model.Id == selectedId) ?? Devices.FirstOrDefault();
-            StatusMessage = arabic
-                ? $"{devices.Count} جهاز مسجل"
-                : $"{devices.Count} terminal(aux) enregistré(s)";
+            var includeArchived = ShowArchived;
+            var devices = await Task.Run(() => _host.Devices.GetDevices(includeArchived)).ConfigureAwait(true);
+            ApplyDevices(devices, arabic);
         }
         catch (Exception ex)
         {
             _host.Logger.Error("Device refresh failed.", ex);
         }
+    }
+
+    /// <summary>Reloads the list on the calling thread after the archived filter toggles.</summary>
+    private void ReloadDevices()
+    {
+        try
+        {
+            ApplyDevices(_host.Devices.GetDevices(ShowArchived), _host.Session.IsArabic);
+        }
+        catch (Exception ex)
+        {
+            _host.Logger.Error("Device reload failed.", ex);
+        }
+    }
+
+    private void ApplyDevices(IReadOnlyList<Device> devices, bool arabic)
+    {
+        var selectedId = SelectedDevice?.Model.Id;
+
+        Devices.Clear();
+        foreach (var device in devices)
+        {
+            Devices.Add(new DeviceCardVm(device, _host.Devices.GetStatus(device.Id), arabic));
+        }
+
+        SelectedDevice = Devices.FirstOrDefault(d => d.Model.Id == selectedId) ?? Devices.FirstOrDefault();
+        StatusMessage = arabic
+            ? $"{devices.Count} جهاز مسجل"
+            : $"{devices.Count} terminal(aux) enregistré(s)";
     }
 
     /// <summary>Updates statuses only (cheap, used by the periodic shell timer).</summary>
@@ -336,7 +369,7 @@ public sealed class DevicesViewModel : ObservableObject
         catch (Exception ex)
         {
             _host.Logger.Error("Device scan failed.", ex);
-            _ui.Notify(Labels.Error(ErrorCodes.Hardware, IsArabic, ex.Message), UiSeverity.Error);
+            _ui.Notify(Labels.Error(ErrorCodes.Hardware, IsArabic), UiSeverity.Error);
         }
         finally
         {
@@ -513,7 +546,7 @@ public sealed class DevicesViewModel : ObservableObject
         catch (Exception ex)
         {
             _host.Logger.Error("Network update failed.", ex);
-            _ui.Notify(Labels.Error(ErrorCodes.Hardware, IsArabic, ex.Message), UiSeverity.Error);
+            _ui.Notify(Labels.Error(ErrorCodes.Hardware, IsArabic), UiSeverity.Error);
         }
         finally
         {

@@ -14,9 +14,6 @@ namespace FocusPlus.Desktop.Views;
 public partial class ShellView : UserControl
 {
     private readonly ContentControl _pageHost;
-    private readonly Grid _shellRoot;
-    private readonly Border _sidebar;
-    private readonly Grid _mainArea;
     private readonly Border _snackBar;
     private readonly TextBlock _snackText;
     private readonly Dictionary<string, Func<Control>> _pages;
@@ -30,9 +27,6 @@ public partial class ShellView : UserControl
     {
         AvaloniaXamlLoader.Load(this);
         _pageHost = this.FindControl<ContentControl>("PageHost")!;
-        _shellRoot = this.FindControl<Grid>("ShellRoot")!;
-        _sidebar = this.FindControl<Border>("Sidebar")!;
-        _mainArea = this.FindControl<Grid>("MainArea")!;
         _snackBar = this.FindControl<Border>("SnackBar")!;
         _snackText = this.FindControl<TextBlock>("SnackText")!;
         _navButtons =
@@ -129,9 +123,9 @@ public partial class ShellView : UserControl
         _snackText.Text = title is null ? message : $"{title}: {message}";
         _snackBar.Background = severity switch
         {
-            UiSeverity.Error => Brush("ErrorBrush", _snackBar.Background),
-            UiSeverity.Warning => Brush("WarningBrush", _snackBar.Background),
-            UiSeverity.Success => Brush("SuccessBrush", _snackBar.Background),
+            UiSeverity.Error => Brush("ErrorSurfaceBrush", _snackBar.Background),
+            UiSeverity.Warning => Brush("WarningSurfaceBrush", _snackBar.Background),
+            UiSeverity.Success => Brush("SuccessSurfaceBrush", _snackBar.Background),
             _ => Brush("EmeraldDeepBrush", _snackBar.Background)
         };
         _snackBar.IsVisible = true;
@@ -154,25 +148,22 @@ public partial class ShellView : UserControl
     {
         FlowDirection = App.Direction;
 
-        // Avalonia does not mirror Grid columns for RTL, so place the sidebar explicitly.
-        // The fixed 224px track must follow the sidebar; otherwise RTL leaves the workspace 224px wide.
-        var rtl = App.IsArabic;
-        _shellRoot.ColumnDefinitions = new ColumnDefinitions(rtl ? "*,224" : "224,*");
-        Grid.SetColumn(_sidebar, rtl ? 1 : 0);
-        Grid.SetColumn(_mainArea, rtl ? 0 : 1);
-
+        // The root RightToLeft flow direction already mirrors columns, DockPanel docks and
+        // alignment. Column swapping or per-language alignment flips here would mirror twice,
+        // so every nav row (including the footer actions) keeps one fixed alignment.
         foreach (var button in _navButtons)
         {
             if (_navKeys.TryGetValue(button, out var key))
             {
                 button.Content = Lang.Get(key);
             }
-            button.HorizontalContentAlignment = rtl ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+
+            button.HorizontalContentAlignment = HorizontalAlignment.Left;
         }
 
-        Set("LangButton", "Language");
-        Set("SignOutButton", "SignOut");
-        Set("PageTitle", _current switch
+        ApplyNavRow("LangButton", "Language");
+        ApplyNavRow("SignOutButton", "SignOut");
+        SetText("PageTitle", _current switch
         {
             "terminals" => "Terminals",
             "employees" => "Employees",
@@ -189,13 +180,25 @@ public partial class ShellView : UserControl
         if (status is not null) status.Text = Lang.Get("Ready");
     }
 
-    private void Set(string control, string key)
+    private void SetText(string control, string key)
+    {
+        var text = this.FindControl<TextBlock>(control);
+        if (text is not null)
+        {
+            text.Text = Lang.Get(key);
+        }
+    }
+
+    private void ApplyNavRow(string control, string key)
     {
         var button = this.FindControl<Button>(control);
-        if (button is not null)
+        if (button is null)
         {
-            button.Content = Lang.Get(key);
+            return;
         }
+
+        button.Content = Lang.Get(key);
+        button.HorizontalContentAlignment = HorizontalAlignment.Left;
     }
 
     private void OnDetached(object? sender, VisualTreeAttachmentEventArgs e)

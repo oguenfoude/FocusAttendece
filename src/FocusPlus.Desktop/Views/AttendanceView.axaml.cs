@@ -2,10 +2,10 @@ using Avalonia;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Globalization;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
@@ -24,7 +24,6 @@ public partial class AttendanceView : UserControl
     private readonly Button _exportCsv;
     private readonly Button _exportHtml;
     private readonly TextBox _manualNoteBox;
-    private AttendanceRowVm? _lastRow;
     private bool _suppressSelection;
     private bool _exporting;
     private bool _detached;
@@ -98,7 +97,6 @@ public partial class AttendanceView : UserControl
             return;
         }
 
-        _lastRow = row;
         _vm.OpenDetailCommand.Execute(row);
         FocusDrawer();
     }
@@ -107,7 +105,7 @@ public partial class AttendanceView : UserControl
     {
         if (e.PropertyName == nameof(AttendanceViewModel.IsDetailOpen) && !_vm.IsDetailOpen)
         {
-            RestoreListFocus();
+            ClearSelectionAndFocusList();
         }
     }
 
@@ -142,16 +140,18 @@ public partial class AttendanceView : UserControl
             }
         }, DispatcherPriority.Input);
 
-    private void RestoreListFocus() =>
+    /// <summary>
+    /// Closing the drawer clears the list selection (and the bound SelectedRow) so selecting the
+    /// same row again raises SelectionChanged and reopens the drawer, while focus stays on the list.
+    /// </summary>
+    private void ClearSelectionAndFocusList() =>
         Dispatcher.UIThread.Post(() =>
         {
             _suppressSelection = true;
             try
             {
-                if (_lastRow is not null && _vm.Rows.Contains(_lastRow))
-                {
-                    _list.SelectedItem = _lastRow;
-                }
+                _list.SelectedItem = null;
+                _vm.SelectedRow = null;
             }
             finally
             {
@@ -247,7 +247,6 @@ public partial class AttendanceView : UserControl
     private void ApplyLanguage()
     {
         FlowDirection = App.Direction;
-        _drawer.HorizontalAlignment = App.IsArabic ? HorizontalAlignment.Left : HorizontalAlignment.Right;
 
         Set("TodayButton", "Today");
         Set("WeekButton", "Week");
@@ -255,17 +254,52 @@ public partial class AttendanceView : UserControl
         Set("RefreshButton", "Refresh");
         Set("ExportCsvButton", "ExportCsv");
         Set("ExportHtmlButton", "ExportReport");
+        Set("ClearFiltersButton", "ClearFilters");
+        Set("RangeLabel", "Date");
         Set("PunchesLabel", "Punches");
         Set("ManualLabel", "ManualPunch");
         Set("AddManualButton", "Save");
+        Set("ExceptionKindLabel", "ExceptionKind");
+        Set("ExceptionWindowLabel", "ExceptionWindow");
+        Set("ExceptionMinutesLabel", "Minutes");
+        Set("ExceptionReferenceLabel", "Reference");
+        Set("ExceptionNoteLabel", "Note");
+        Set("AddExceptionButton", "AddException");
+        Set("AdjustmentsLabel", "Adjustments");
         Set("CloseButton", "Close");
         Set("EmptyTitle", "EmptyAttendance");
         Set("EmptyHint", "EmptyAttendanceHint");
         Set("EmptyAction", "Retry");
         Set("LoadingText", "Loading");
 
+        var fromPicker = this.FindControl<CalendarDatePicker>("FromPicker");
+        if (fromPicker is not null) fromPicker.Watermark = Lang.Get("From");
+
+        var toPicker = this.FindControl<CalendarDatePicker>("ToPicker");
+        if (toPicker is not null) toPicker.Watermark = Lang.Get("To");
+
         var note = this.FindControl<TextBox>("ManualNoteBox");
         if (note is not null) note.Watermark = Lang.Get("Reason");
+
+        var exceptionNote = this.FindControl<TextBox>("ExceptionNoteBox");
+        if (exceptionNote is not null) exceptionNote.Watermark = Lang.Get("Note");
+
+        var adjustments = this.FindControl<ItemsControl>("AdjustmentsList");
+        if (adjustments is not null) adjustments.Tag = Lang.Get("Archive");
+
+        SetAutomationName("FromPicker", "From");
+        SetAutomationName("ToPicker", "To");
+        SetAutomationName("EmployeeFilter", "Employees");
+        SetAutomationName("DepartmentFilter", "Services");
+        SetAutomationName("DeviceFilter", "Terminals");
+        SetAutomationName("ShiftFilter", "Shifts");
+        SetAutomationName("StatusFilter", "Status");
+        SetAutomationName("ExceptionKindBox", "ExceptionKind");
+        SetAutomationName("ExceptionStartBox", "Start");
+        SetAutomationName("ExceptionEndBox", "End");
+        SetAutomationName("ExceptionMinutesBox", "Minutes");
+        SetAutomationName("ExceptionReferenceBox", "Reference");
+        SetAutomationName("ExceptionNoteBox", "Note");
     }
 
     private void Set(string control, string key)
@@ -281,6 +315,15 @@ public partial class AttendanceView : UserControl
         if (button is not null)
         {
             button.Content = Lang.Get(key);
+        }
+    }
+
+    private void SetAutomationName(string control, string key)
+    {
+        var target = this.FindControl<Control>(control);
+        if (target is not null)
+        {
+            AutomationProperties.SetName(target, Lang.Get(key));
         }
     }
 

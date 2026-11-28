@@ -6,6 +6,7 @@ namespace FocusPlus.Application.ViewModels;
 public sealed class LoginViewModel : ObservableObject
 {
     private readonly AppHost _host;
+    private readonly IUiMessenger? _ui;
     private string _username = DefaultUsername;
     private string _password = string.Empty;
     private string? _errorText;
@@ -14,16 +15,25 @@ public sealed class LoginViewModel : ObservableObject
     private string _databaseStatus = string.Empty;
     private bool _rememberUsername;
     private bool _isDark;
+    private bool _requiresPasswordChange;
+    private string _newPassword = string.Empty;
+    private string _confirmPassword = string.Empty;
+    // The password that just authenticated this operator; the forced change verifies it again.
+    private string _currentPassword = string.Empty;
 
     private const string DefaultUsername = "admin";
     private const string RememberKey = "auth.rememberUsername";
     private const string LastUserKey = "auth.lastUsername";
     private const string ThemeKey = "ui.theme";
+    private const int MinimumPasswordLength = 8;
 
-    public LoginViewModel(AppHost host)
+    public LoginViewModel(AppHost host, IUiMessenger? ui = null)
     {
         _host = host;
-        LoginCommand = new AsyncRelayCommand(LoginAsync, () => !IsBusy);
+        _ui = ui;
+        LoginCommand = new AsyncRelayCommand(LoginAsync, () => !IsBusy && IsLoginFormVisible);
+        ChangePasswordCommand = new AsyncRelayCommand(ChangePasswordAsync, () => !IsBusy && RequiresPasswordChange);
+        CancelPasswordChangeCommand = new RelayCommand(CancelPasswordChange, () => RequiresPasswordChange);
         ToggleLanguageCommand = new RelayCommand(ToggleLanguage);
         ToggleThemeCommand = new RelayCommand(ToggleTheme);
         RefreshHealth();
@@ -38,6 +48,10 @@ public sealed class LoginViewModel : ObservableObject
     }
 
     public AsyncRelayCommand LoginCommand { get; }
+
+    public AsyncRelayCommand ChangePasswordCommand { get; }
+
+    public RelayCommand CancelPasswordChangeCommand { get; }
 
     public RelayCommand ToggleLanguageCommand { get; }
 
@@ -84,6 +98,37 @@ public sealed class LoginViewModel : ObservableObject
         set => SetProperty(ref _password, value);
     }
 
+    /// <summary>True when the authenticated operator must replace the seeded password before the shell opens.</summary>
+    public bool RequiresPasswordChange
+    {
+        get => _requiresPasswordChange;
+        private set
+        {
+            if (SetProperty(ref _requiresPasswordChange, value))
+            {
+                OnPropertyChanged(nameof(IsLoginFormVisible));
+                LoginCommand.RaiseCanExecuteChanged();
+                ChangePasswordCommand.RaiseCanExecuteChanged();
+                CancelPasswordChangeCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    /// <summary>Inverse of <see cref="RequiresPasswordChange"/>; avoids a value converter in the view.</summary>
+    public bool IsLoginFormVisible => !RequiresPasswordChange;
+
+    public string NewPassword
+    {
+        get => _newPassword;
+        set => SetProperty(ref _newPassword, value);
+    }
+
+    public string ConfirmPassword
+    {
+        get => _confirmPassword;
+        set => SetProperty(ref _confirmPassword, value);
+    }
+
     public bool IsBusy
     {
         get => _isBusy;
@@ -92,6 +137,7 @@ public sealed class LoginViewModel : ObservableObject
             if (SetProperty(ref _isBusy, value))
             {
                 LoginCommand.RaiseCanExecuteChanged();
+                ChangePasswordCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -153,6 +199,11 @@ public sealed class LoginViewModel : ObservableObject
 
     private async Task LoginAsync()
     {
+        if (RequiresPasswordChange)
+        {
+            return;
+        }
+
         ErrorText = null;
         if (string.IsNullOrWhiteSpace(Username) || string.IsNullOrWhiteSpace(Password))
         {
@@ -173,6 +224,18 @@ public sealed class LoginViewModel : ObservableObject
             _host.Session.SignIn(result.User);
             _host.Preferences.Set(RememberKey, RememberUsername ? "1" : "0");
             _host.Preferences.Set(LastUserKey, RememberUsername ? Username.Trim() : string.Empty);
+
+            if (_host.Session.MustChangePassword)
+            {
+                // Keep the verified password in memory only until the forced change succeeds.
+                _currentPassword = Password;
+                Password = string.Empty;
+                ErrorText = null;
+                RequiresPasswordChange = true;
+                return;
+            }
+
+            _currentPassword = string.Empty;
             Password = string.Empty;
             SignedIn?.Invoke();
         }
@@ -185,5 +248,94 @@ public sealed class LoginViewModel : ObservableObject
         {
             IsBusy = false;
         }
+    }
+
+    private async Task ChangePasswordAsync()
+    {
+        if (!RequiresPasswordChange || IsBusy)
+        {
+            return;
+        }
+
+        ErrorText = null;
+        if (string.IsNullOrWhiteSpace(NewPassword))
+        {
+            Fail(Labels.Error(ErrorCodes.Required, IsArabic));
+            return;
+        }
+
+        if (NewPassword.Length < MinimumPasswordLength)
+        {
+            Fail(Labels.Error(ErrorCodes.PasswordTooShort, IsArabic));
+            return;
+        }
+
+        if (!string.Equals(NewPassword, ConfirmPassword, StringComparison.Ordinal))
+        {
+            Fail(IsArabic ? "كلمتا المرور غير متطابقتين." : "Les deux mots de passe ne correspondent pas.");
+            return;
+        }
+
+        if (_host.Session.User is not { } user || string.IsNullOrEmpty(_currentPassword))
+        {
+            Fail(Labels.Error(null, IsArabic));
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await Task.Run(() => _host.Auth.ChangePassword(user, _currentPassword, NewPassword))
+                .ConfigureAwait(true);
+            if (!result.Success)
+            {
+                Fail(Labels.Error(result.ErrorCode, IsArabic));
+                return;
+            }
+
+            _host.Session.MarkPasswordChanged();
+            _currentPassword = string.Empty;
+            NewPassword = string.Empty;
+            ConfirmPassword = string.Empty;
+            Password = string.Empty;
+            RequiresPasswordChange = false;
+            SignedIn?.Invoke();
+            // Notify after navigation so the shell's snackbar channel is already subscribed.
+            _ui?.Notify(
+                IsArabic ? "تم تغيير كلمة المرور." : "Mot de passe modifié.",
+                UiSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            _host.Logger.Error("Password change failed unexpectedly.", ex);
+            Fail(Labels.Error(null, IsArabic));
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private void Fail(string message)
+    {
+        ErrorText = message;
+        _ui?.Notify(message, UiSeverity.Error);
+    }
+
+    /// <summary>Abandons the forced change and returns to the credential form.</summary>
+    public void CancelPasswordChange()
+    {
+        if (!RequiresPasswordChange)
+        {
+            return;
+        }
+
+        _host.Session.SignOut();
+        _currentPassword = string.Empty;
+        NewPassword = string.Empty;
+        ConfirmPassword = string.Empty;
+        Password = string.Empty;
+        ErrorText = null;
+        RequiresPasswordChange = false;
     }
 }

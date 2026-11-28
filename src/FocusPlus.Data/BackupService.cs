@@ -144,6 +144,22 @@ public sealed class BackupService : IDisposable
 
     public string BackupDirectory => _database.BackupDirectory;
 
+    /// <summary>
+    /// Invoked immediately before <see cref="Restore"/> replaces the live database file. AppHost must
+    /// quiesce every application connection/service here. If this hook throws, the restore is aborted
+    /// with an audited <c>restore.pre-swap-failed</c> error before any file is replaced. The hook is
+    /// also invoked before an automatic rollback swap, so it must be idempotent. Default: no-op.
+    /// </summary>
+    public Action? BeforeDatabaseSwap { get; set; } = static () => { };
+
+    /// <summary>
+    /// Invoked immediately after the live database file has been replaced, including the automatic
+    /// rollback swap. AppHost resumes connections/services here. A throw is logged and does not fail a
+    /// restore whose swap already completed. The hook may run more than once per restore, so it must be
+    /// idempotent. Default: no-op.
+    /// </summary>
+    public Action? AfterDatabaseSwap { get; set; } = static () => { };
+
     /// <summary>Wall-clock time in Africa/Algiers derived from the injected clock.</summary>
     public DateTime LocalNow() => ReadClock().Local;
 
@@ -400,8 +416,13 @@ public sealed class BackupService : IDisposable
             var deletable = present.Where(r => !retain.Contains(r.Id)).ToList();
             if (deletable.Count > 0 && deletable.Count == present.Count)
             {
-                // Never delete the last remaining Present backup in a single run.
-                var keep = deletable.OrderByDescending(r => r.CreatedUtc).First();
+                // Never delete the last remaining Present backup in a single run. Keep the newest
+                // daily copy when any daily exists; an arbitrary safety copy must not win the slot.
+                var keep = deletable
+                               .Where(r => r.Kind == BackupKind.Daily)
+                               .OrderByDescending(r => r.CreatedUtc)
+                               .FirstOrDefault()
+                           ?? deletable.OrderByDescending(r => r.CreatedUtc).First();
                 deletable.Remove(keep);
                 retain.Add(keep.Id);
             }
@@ -464,7 +485,7 @@ public sealed class BackupService : IDisposable
             {
                 using var connection = _database.Open();
                 InsertAudit(connection, null, "system", "backup.pruned", null,
-                    $"deleted={deleted}; bytes={bytesFreed}; failed={failed.Count}; kept={retain.Count}");
+                    $"deleted={deleted}; bytes={bytesFreed}; failed={failed.Count}; kept={retain.Count}", utc);
             }
             catch (SqliteException)
             {
@@ -486,8 +507,11 @@ public sealed class BackupService : IDisposable
     }
 
     /// <summary>
-    /// Restore with a forced safety copy, source hash verification, temp integrity check and rollback.
-    /// The live database is never replaced by an unverified candidate.
+    /// Restore with a forced safety copy, mandatory <see cref="BackupStatus.Present"/> metadata row,
+    /// source hash verification, temp integrity check, swap hooks and rollback. A file without a
+    /// Present metadata row is rejected as <c>restore.unverified-source</c>; the live database is never
+    /// replaced by an unverified candidate. <see cref="BeforeDatabaseSwap"/> throwing aborts with
+    /// <c>restore.pre-swap-failed</c> before any file is replaced.
     /// </summary>
     public RestoreResult Restore(string backupPath, string actor)
     {
@@ -547,9 +571,17 @@ public sealed class BackupService : IDisposable
             BackupRecord? metadata;
             try
             {
-                metadata = TryEnsureSchema()
-                    ? LoadRecordsLocked().FirstOrDefault(r => string.Equals(r.FileName, Path.GetFileName(source), StringComparison.Ordinal))
-                    : null;
+                if (!TryEnsureSchema())
+                {
+                    const string code = "restore.unverified-source";
+                    const string message =
+                        "The backup metadata table is unavailable, so the selected file cannot be verified as a backup.";
+                    RecordRestoreAudit(actor, source, safety.Path, code, message);
+                    return new RestoreResult(false, source, safety.Path, false, code, message);
+                }
+
+                metadata = LoadRecordsLocked()
+                    .FirstOrDefault(r => string.Equals(r.FileName, Path.GetFileName(source), StringComparison.Ordinal));
             }
             catch (SqliteException ex)
             {
@@ -559,28 +591,37 @@ public sealed class BackupService : IDisposable
                 return new RestoreResult(false, source, safety.Path, false, "restore.io-failed", metadataMessage);
             }
 
-            if (metadata is not null && !string.IsNullOrWhiteSpace(metadata.Sha256))
+            // Only a file recorded as Present (with the hash taken when the payload was written) is a
+            // restore candidate; an untracked file must never reach the swap. There is no v1 override.
+            if (metadata is not { Status: BackupStatus.Present } || string.IsNullOrWhiteSpace(metadata.Sha256))
             {
-                string actual;
-                try
-                {
-                    actual = ComputeSha256(source);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    LogError("Restore source could not be hashed.", ex);
-                    var hashMessage = $"The selected backup file could not be read: {ex.Message}";
-                    RecordRestoreAudit(actor, source, safety.Path, "restore.io-failed", hashMessage);
-                    return new RestoreResult(false, source, safety.Path, false, "restore.io-failed", hashMessage);
-                }
+                const string code = "restore.unverified-source";
+                var message = metadata is null
+                    ? "The selected file has no backup metadata row; only files recorded as Present backups can be restored."
+                    : $"The selected file's backup metadata is not a Present entry (status={metadata.Status}); it cannot be restored.";
+                RecordRestoreAudit(actor, source, safety.Path, code, message);
+                return new RestoreResult(false, source, safety.Path, false, code, message);
+            }
 
-                if (!string.Equals(actual, metadata.Sha256, StringComparison.OrdinalIgnoreCase))
-                {
-                    const string code = "restore.hash-mismatch";
-                    const string message = "The selected file does not match the hash recorded at backup time.";
-                    RecordRestoreAudit(actor, source, safety.Path, code, message);
-                    return new RestoreResult(false, source, safety.Path, false, code, message);
-                }
+            string actual;
+            try
+            {
+                actual = ComputeSha256(source);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                LogError("Restore source could not be hashed.", ex);
+                var hashMessage = $"The selected backup file could not be read: {ex.Message}";
+                RecordRestoreAudit(actor, source, safety.Path, "restore.io-failed", hashMessage);
+                return new RestoreResult(false, source, safety.Path, false, "restore.io-failed", hashMessage);
+            }
+
+            if (!string.Equals(actual, metadata.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                const string code = "restore.hash-mismatch";
+                const string message = "The selected file does not match the hash recorded at backup time.";
+                RecordRestoreAudit(actor, source, safety.Path, code, message);
+                return new RestoreResult(false, source, safety.Path, false, code, message);
             }
 
             var temp = TempPath(Path.GetFileName(source));
@@ -595,21 +636,62 @@ public sealed class BackupService : IDisposable
                     return new RestoreResult(false, source, safety.Path, false, "restore.integrity-check-failed", message);
                 }
 
+                try
+                {
+                    BeforeDatabaseSwap?.Invoke();
+                }
+                catch (Exception ex)
+                {
+                    LogError("Restore was aborted by the BeforeDatabaseSwap hook.", ex);
+                    const string code = "restore.pre-swap-failed";
+                    var message =
+                        $"The application could not be quiesced for the restore, so the live database was not replaced: {ex.Message}";
+                    RecordRestoreAudit(actor, source, safety.Path, code, message);
+                    return new RestoreResult(false, source, safety.Path, false, code, message);
+                }
+
                 SqliteConnection.ClearAllPools();
                 File.Copy(temp, _database.DatabasePath, overwrite: true);
                 DeleteIfExists(_database.DatabasePath + "-wal");
                 DeleteIfExists(_database.DatabasePath + "-shm");
+                InvokeAfterSwap("initial-swap");
 
                 var postSwap = VerifyLiveLocked();
                 _schemaReady = false;
                 if (!postSwap.Ok)
                 {
+                    // The rollback is another file swap: quiesce again. A hook failure here must not
+                    // prevent recovery of the safety copy, so it is logged and the rollback proceeds.
+                    try
+                    {
+                        BeforeDatabaseSwap?.Invoke();
+                    }
+                    catch (Exception ex)
+                    {
+                        LogError("The BeforeDatabaseSwap hook failed before the rollback swap; the rollback continues.", ex);
+                    }
+
                     SqliteConnection.ClearAllPools();
                     try
                     {
                         File.Copy(safety.Path!, _database.DatabasePath, overwrite: true);
                         DeleteIfExists(_database.DatabasePath + "-wal");
                         DeleteIfExists(_database.DatabasePath + "-shm");
+                    }
+                    catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException or InvalidOperationException)
+                    {
+                        InvokeAfterSwap("rollback-failed");
+                        LogError("Restore rollback could not complete.", ex);
+                        var rollbackMessage =
+                            $"Rollback could not complete; the safety file is kept at {safety.Path}: {ex.Message}";
+                        RecordRestoreAudit(actor, source, safety.Path, "restore.rollback-failed", rollbackMessage);
+                        return new RestoreResult(false, source, safety.Path, true, "restore.rollback-failed",
+                            rollbackMessage);
+                    }
+
+                    InvokeAfterSwap("rollback-swap");
+                    try
+                    {
                         _database.Initialize();
                         var rolledBack = VerifyLiveLocked();
                         _schemaReady = false;
@@ -1059,9 +1141,12 @@ public sealed class BackupService : IDisposable
     {
         using var connection = _database.Open();
         using var transaction = connection.BeginTransaction();
+        var (_, utc) = ReadClock();
+        var fileName = Path.GetFileName(snapshot.Path!);
 
         if (existing is null)
         {
+            var superseded = RemoveFilenameConflict(connection, transaction, fileName, keepId: null, utc);
             var id = Guid.NewGuid().ToString("N");
             connection.Execute(
                 """
@@ -1075,17 +1160,19 @@ public sealed class BackupService : IDisposable
                     dailyKey,
                     localDate = snapshot.LocalDate,
                     createdUtc = snapshot.CreatedUtc,
-                    fileName = Path.GetFileName(snapshot.Path!),
+                    fileName,
                     sizeBytes = snapshot.SizeBytes,
                     sha256 = snapshot.Sha256,
                     actor
                 },
                 transaction);
             InsertAudit(connection, transaction, actor, "backup.created", id,
-                $"kind=Daily; date={dailyKey}; file={Path.GetFileName(snapshot.Path!)}; sha256={snapshot.Sha256}");
+                $"kind=Daily; date={dailyKey}; file={fileName}; sha256={snapshot.Sha256}; superseded={superseded}",
+                utc);
         }
         else
         {
+            var superseded = RemoveFilenameConflict(connection, transaction, fileName, existing.Id, utc);
             connection.Execute(
                 """
                 UPDATE Backups
@@ -1100,7 +1187,7 @@ public sealed class BackupService : IDisposable
                     dailyKey,
                     localDate = snapshot.LocalDate,
                     createdUtc = snapshot.CreatedUtc,
-                    fileName = Path.GetFileName(snapshot.Path!),
+                    fileName,
                     sizeBytes = snapshot.SizeBytes,
                     sha256 = snapshot.Sha256,
                     actor,
@@ -1109,16 +1196,52 @@ public sealed class BackupService : IDisposable
                 },
                 transaction);
             InsertAudit(connection, transaction, actor, "backup.created", existing.Id,
-                $"kind=Daily; date={dailyKey}; file={Path.GetFileName(snapshot.Path!)}; sha256={snapshot.Sha256}; replaced=1");
+                $"kind=Daily; date={dailyKey}; file={fileName}; sha256={snapshot.Sha256}; replaced=1; superseded={superseded}",
+                utc);
         }
 
         transaction.Commit();
+    }
+
+    /// <summary>
+    /// Keeps the unique <c>FileName</c> index intact when a legacy <c>_slotNN</c> row is re-keyed to the
+    /// canonical daily filename: any other row that still owns that filename is superseded in the same
+    /// transaction, after the new payload has been written. Metadata is never hard-deleted, so the row is
+    /// retained as <see cref="BackupStatus.Pruned"/> with <c>PrunedAtUtc</c> and an archived filename that
+    /// no longer matches the live payload; its <c>DailyKey</c> is released so the surviving row can take the
+    /// date slot. Otherwise the UPDATE/INSERT fails and the caller reports
+    /// <c>backup.metadata-write-failed</c> for a valid snapshot.
+    /// </summary>
+    private static int RemoveFilenameConflict(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string fileName,
+        string? keepId,
+        DateTime prunedAtUtc)
+    {
+        // The snapshot now stored at this path belongs to the incoming row, so the superseded row must not
+        // stay Present (it would point at a payload it no longer owns) nor keep the canonical FileName.
+        return connection.Execute(
+            """
+            UPDATE Backups
+               SET Status = @status,
+                   PrunedAtUtc = @prunedAtUtc,
+                   IsRetentionAnchor = 0,
+                   DailyKey = CASE WHEN Kind = 0 THEN NULL ELSE DailyKey END,
+                   FileName = @fileName || '.superseded-' || Id
+             WHERE FileName = @fileName
+               AND (@keepId IS NULL OR Id <> @keepId);
+            """,
+            new { status = (int)BackupStatus.Pruned, prunedAtUtc, fileName, keepId },
+            transaction);
     }
 
     private void InsertRow(SnapshotOutcome snapshot, BackupKind kind, string? dailyKey, string? note, string actor)
     {
         using var connection = _database.Open();
         using var transaction = connection.BeginTransaction();
+        var (_, utc) = ReadClock();
+        var fileName = Path.GetFileName(snapshot.Path!);
         var id = Guid.NewGuid().ToString("N");
         connection.Execute(
             """
@@ -1133,7 +1256,7 @@ public sealed class BackupService : IDisposable
                 dailyKey,
                 localDate = snapshot.LocalDate,
                 createdUtc = snapshot.CreatedUtc,
-                fileName = Path.GetFileName(snapshot.Path!),
+                fileName,
                 sizeBytes = snapshot.SizeBytes,
                 sha256 = snapshot.Sha256,
                 actor,
@@ -1143,7 +1266,7 @@ public sealed class BackupService : IDisposable
 
         InsertAudit(connection, transaction, actor,
             kind == BackupKind.SafetyRestore ? "backup.safety-created" : "backup.created", id,
-            $"kind={kind}; file={Path.GetFileName(snapshot.Path!)}; sha256={snapshot.Sha256}; note={note}");
+            $"kind={kind}; file={fileName}; sha256={snapshot.Sha256}; note={note}", utc);
         transaction.Commit();
     }
 
@@ -1223,15 +1346,27 @@ public sealed class BackupService : IDisposable
         string action,
         string? entityId,
         string details,
-        DateTime? timestampUtc = null)
+        DateTime timestampUtc)
     {
         connection.Execute(
             """
             INSERT INTO AuditLogs (TimestampUtc, Actor, Action, EntityType, EntityId, Details)
             VALUES (@timestampUtc, @actor, @action, 'Backups', @entityId, @details);
             """,
-            new { timestampUtc = timestampUtc ?? DateTime.UtcNow, actor, action, entityId, details },
+            new { timestampUtc, actor, action, entityId, details },
             transaction);
+    }
+
+    private void InvokeAfterSwap(string phase)
+    {
+        try
+        {
+            AfterDatabaseSwap?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            LogError($"The AfterDatabaseSwap hook failed during the {phase}.", ex);
+        }
     }
 
     private void LogError(string message, Exception exception) => _logError(message, exception);

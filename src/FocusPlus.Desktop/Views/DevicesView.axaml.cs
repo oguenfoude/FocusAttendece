@@ -4,9 +4,9 @@ using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using FocusPlus.Application;
 using FocusPlus.Application.ViewModels;
 
@@ -21,8 +21,6 @@ public partial class DevicesView : UserControl
     private readonly StackPanel _empty;
     private readonly TextBox _nameBox;
     private readonly TextBox _ipBox;
-    private DeviceCardVm? _lastCard;
-    private bool _suppressSelection;
     private bool _detached;
 
     public DevicesView()
@@ -43,6 +41,7 @@ public partial class DevicesView : UserControl
         App.LanguageChanged += ApplyLanguage;
         DetachedFromVisualTree += OnDetached;
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(Gestures.TappedEvent, OnListTapped, RoutingStrategies.Bubble, handledEventsToo: true);
 
         ApplyLanguage();
         SetLoading(true);
@@ -51,7 +50,6 @@ public partial class DevicesView : UserControl
 
     private async Task LoadAsync()
     {
-        _suppressSelection = true;
         try
         {
             await _vm.RefreshAsync();
@@ -63,14 +61,12 @@ public partial class DevicesView : UserControl
         }
         finally
         {
-            _suppressSelection = false;
             SetLoading(false);
         }
     }
 
     private async void Refresh_Click(object? sender, RoutedEventArgs e)
     {
-        _suppressSelection = true;
         try
         {
             await _vm.RefreshAsync();
@@ -82,24 +78,48 @@ public partial class DevicesView : UserControl
         }
         finally
         {
-            _suppressSelection = false;
             UpdateEmptyState();
         }
     }
 
-    private void DeviceList_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    /// <summary>
+    /// Opens the drawer on an explicit tap only. Selection changes alone are ignored so a
+    /// programmatic reselection (refresh, archive) can never resurrect a closed drawer.
+    /// </summary>
+    private void OnListTapped(object? sender, TappedEventArgs e)
     {
-        if (_suppressSelection || _detached)
+        if (_detached)
         {
             return;
         }
 
-        if (e.AddedItems.Count == 0 || e.AddedItems[0] is not DeviceCardVm card)
+        if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>() is not { DataContext: DeviceCardVm card })
         {
             return;
         }
 
-        _lastCard = card;
+        OpenCard(card);
+    }
+
+    private void DeviceList_KeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Enter or Key.Space))
+        {
+            return;
+        }
+
+        if (_list.SelectedItem is not DeviceCardVm card)
+        {
+            return;
+        }
+
+        OpenCard(card);
+        e.Handled = true;
+    }
+
+    private void OpenCard(DeviceCardVm card)
+    {
+        _list.SelectedItem = card;
         _vm.OpenDeviceCommand.Execute(card);
         FocusDrawer();
     }
@@ -143,23 +163,16 @@ public partial class DevicesView : UserControl
             }
         }, DispatcherPriority.Input);
 
+    /// <summary>
+    /// Returns focus to the list, then drops the selection: keeping it selected would make the
+    /// next click on the same row a no-op and the drawer could never be reopened.
+    /// </summary>
     private void RestoreListFocus() =>
         Dispatcher.UIThread.Post(() =>
         {
-            _suppressSelection = true;
-            try
-            {
-                if (_lastCard is not null && _vm.Devices.Contains(_lastCard))
-                {
-                    _list.SelectedItem = _lastCard;
-                }
-            }
-            finally
-            {
-                _suppressSelection = false;
-            }
-
             _list.Focus();
+            _list.SelectedItem = null;
+            _vm.SelectedDevice = null;
         }, DispatcherPriority.Input);
 
     private void SetLoading(bool loading)
@@ -176,7 +189,6 @@ public partial class DevicesView : UserControl
     private void ApplyLanguage()
     {
         FlowDirection = App.Direction;
-        _drawer.HorizontalAlignment = App.IsArabic ? HorizontalAlignment.Left : HorizontalAlignment.Right;
 
         Set("HeaderText", "TerminalConsole");
         Set("ScanButton", "ScanLan");
@@ -191,17 +203,24 @@ public partial class DevicesView : UserControl
         Set("MaskLabel", "Mask");
         Set("GatewayLabel", "Gateway");
         Set("NoteLabel", "Note");
+        Set("UsersTitle", "Users");
         Set("SaveButton", "Save");
         Set("PullButton", "PullSelected");
         Set("SyncButton", "SyncSelected");
         Set("RebootButton", "Reboot");
         Set("UsersButton", "Users");
         Set("DumpButton", "TerminalConsole");
+        Set("ArchiveButton", "Archive");
+        Set("RestoreButton", "Restore");
         Set("CloseButton", "Close");
         Set("EmptyTitle", "EmptyDevices");
         Set("EmptyHint", "EmptyDevicesHint");
         Set("EmptyAction", "ScanLan");
         Set("LoadingText", "Loading");
+        Set("ArchivedCheck", "ShowArchived");
+        Set("ApplyNetworkButton", "ApplyNetwork");
+        Set("ImportAllButton", "ImportAllUsers");
+        Set("ImportSelectedButton", "ImportSelectedUser");
     }
 
     private void Set(string control, string key)

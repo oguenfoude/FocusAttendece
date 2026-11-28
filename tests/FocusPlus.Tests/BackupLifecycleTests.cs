@@ -225,15 +225,19 @@ public sealed class BackupLifecycleTests
     }
 
     [Fact]
-    public void Restore_FromCorruptSourceWithoutMetadata_LeavesLiveDatabaseIntact()
+    public void Restore_FromCorruptSourceWithMatchingMetadata_FailsIntegrityCheckAndLeavesLiveDatabaseIntact()
     {
         using var fixture = new BackupFixture(new DateTime(2026, 11, 15, 8, 0, 0));
         var backup = fixture.Backups.CreateDailyBackup();
         Assert.True(backup.Success, backup.ErrorMessage);
         SetLiveSetting(fixture.Database, "test.sentinel", "live-value");
 
+        // No fallback exists any more: a candidate needs a Present row whose hash matches the file.
+        // Seeding that row keeps this test focused on the post-hash integrity check.
         var corrupt = Path.Combine(fixture.Root, "focus-attendance_2026-11-14_daily.db");
         File.WriteAllBytes(corrupt, [.. Enumerable.Range(0, 4096).Select(i => (byte)(i % 251))]);
+        InsertPresentDailyRow(fixture.Database, Path.GetFileName(corrupt), "2026-11-14",
+            new FileInfo(corrupt).Length, Sha256Of(corrupt));
 
         var result = fixture.Backups.Restore(corrupt, "tester");
 
@@ -247,6 +251,129 @@ public sealed class BackupLifecycleTests
 
         var leftovers = Directory.GetFiles(fixture.Backups.BackupDirectory, "*.tmp");
         Assert.Empty(leftovers);
+    }
+
+    [Fact]
+    public void Restore_WithoutMetadataRow_RejectsUnverifiedSourceAndLeavesLiveDatabaseIntact()
+    {
+        using var fixture = new BackupFixture(new DateTime(2026, 11, 15, 8, 0, 0));
+        var backup = fixture.Backups.CreateDailyBackup();
+        Assert.True(backup.Success, backup.ErrorMessage);
+        SetLiveSetting(fixture.Database, "test.sentinel", "live-value");
+
+        // A byte-identical, valid database file under a filename that no metadata row tracks.
+        var untracked = Path.Combine(fixture.Root, "focus-attendance_2026-11-14_daily.db");
+        File.Copy(backup.Path!, untracked);
+
+        var result = fixture.Backups.Restore(untracked, "tester");
+
+        Assert.False(result.Success);
+        Assert.Equal("restore.unverified-source", result.ErrorCode);
+        Assert.False(result.RollbackPerformed);
+        Assert.NotNull(result.SafetyBackupPath);
+        Assert.True(File.Exists(result.SafetyBackupPath));
+        Assert.Equal("live-value", ReadLiveSetting(fixture.Database, "test.sentinel"));
+        Assert.True(fixture.Database.IsHealthy(out _));
+
+        var audit = Assert.Single(ReadRestoreAudits(fixture.Database));
+        Assert.Equal("tester", audit.Actor);
+        Assert.Contains("result=restore.unverified-source", audit.Details, StringComparison.Ordinal);
+        Assert.Contains($"source={Path.GetFullPath(untracked)}", audit.Details, StringComparison.Ordinal);
+        Assert.Empty(Directory.GetFiles(fixture.Backups.BackupDirectory, "*.tmp"));
+    }
+
+    [Fact]
+    public void DailyBackup_WhenLegacySlotRowOwnsCanonicalName_SupersedesFilenameConflict()
+    {
+        using var fixture = new BackupFixture(new DateTime(2026, 11, 15, 8, 0, 0));
+        var daily = fixture.Backups.CreateDailyBackup();
+        Assert.True(daily.Success, daily.ErrorMessage);
+
+        // Legacy adoption state: a slot row holds the date while a stale row still owns the canonical
+        // daily filename (its payload is gone, so it was marked Missing and released its DailyKey).
+        var slotPath = Path.Combine(fixture.Backups.BackupDirectory, "focus-attendance_2026-11-15_slot01.db");
+        File.Copy(daily.Path!, slotPath);
+        File.Delete(daily.Path!);
+        MarkMissingAndReleaseDailyKey(fixture.Database, daily.FileName!);
+        InsertPresentDailyRow(fixture.Database, Path.GetFileName(slotPath), "2026-11-15",
+            new FileInfo(slotPath).Length, Sha256Of(slotPath));
+
+        var result = fixture.Backups.CreateDailyBackup();
+
+        Assert.True(result.Success, $"{result.ErrorCode}: {result.ErrorMessage}");
+        Assert.NotEqual("backup.metadata-write-failed", result.ErrorCode);
+        Assert.Equal(Path.GetFileName(daily.Path), result.FileName);
+        Assert.Equal(Sha256Of(result.Path!), result.Sha256);
+
+        var record = Assert.Single(fixture.Backups.ListBackupRecords(BackupStatus.Present));
+        Assert.Equal(BackupKind.Daily, record.Kind);
+        Assert.Equal("2026-11-15", record.DailyKey);
+        Assert.Equal(result.FileName, record.FileName);
+        Assert.Equal(result.Sha256, record.Sha256);
+        Assert.NotEqual(Path.GetFileName(slotPath), record.FileName);
+
+        // The conflicting row is superseded, never deleted: its provenance survives without owning the
+        // canonical filename or a Present status that points at a payload it no longer has.
+        var superseded = Assert.Single(fixture.Backups.ListBackupRecords(BackupStatus.Pruned));
+        Assert.NotNull(superseded.PrunedAtUtc);
+        Assert.Null(superseded.DailyKey);
+        Assert.StartsWith(result.FileName + ".superseded-", superseded.FileName, StringComparison.Ordinal);
+        Assert.NotEqual(result.FileName, superseded.FileName);
+        Assert.False(File.Exists(superseded.FullPath));
+    }
+
+    [Fact]
+    public void Restore_InvokesSwapHooksAroundLiveDatabaseReplacement()
+    {
+        using var fixture = new BackupFixture(new DateTime(2026, 11, 15, 8, 0, 0));
+        SetLiveSetting(fixture.Database, "test.sentinel", "before-backup");
+        var backup = fixture.Backups.CreateDailyBackup();
+        Assert.True(backup.Success, backup.ErrorMessage);
+        SetLiveSetting(fixture.Database, "test.sentinel", "after-backup");
+
+        var calls = new List<string>();
+        fixture.Backups.BeforeDatabaseSwap = () =>
+        {
+            Assert.Equal("after-backup", ReadLiveSetting(fixture.Database, "test.sentinel"));
+            calls.Add("before");
+        };
+        fixture.Backups.AfterDatabaseSwap = () =>
+        {
+            Assert.Equal("before-backup", ReadLiveSetting(fixture.Database, "test.sentinel"));
+            calls.Add("after");
+        };
+
+        var result = fixture.Backups.Restore(backup.Path!, "tester");
+
+        Assert.True(result.Success, $"{result.ErrorCode}: {result.ErrorMessage}");
+        Assert.Equal(new[] { "before", "after" }, calls);
+    }
+
+    [Fact]
+    public void Restore_WhenBeforeSwapHookThrows_AbortsWithoutTouchingLiveDatabase()
+    {
+        using var fixture = new BackupFixture(new DateTime(2026, 11, 15, 8, 0, 0));
+        SetLiveSetting(fixture.Database, "test.sentinel", "before-backup");
+        var backup = fixture.Backups.CreateDailyBackup();
+        Assert.True(backup.Success, backup.ErrorMessage);
+        SetLiveSetting(fixture.Database, "test.sentinel", "after-backup");
+
+        var afterCalled = false;
+        fixture.Backups.BeforeDatabaseSwap = () => throw new InvalidOperationException("still busy");
+        fixture.Backups.AfterDatabaseSwap = () => afterCalled = true;
+
+        var result = fixture.Backups.Restore(backup.Path!, "tester");
+
+        Assert.False(result.Success);
+        Assert.Equal("restore.pre-swap-failed", result.ErrorCode);
+        Assert.False(result.RollbackPerformed);
+        Assert.False(afterCalled);
+        Assert.Equal("after-backup", ReadLiveSetting(fixture.Database, "test.sentinel"));
+        Assert.True(fixture.Database.IsHealthy(out _));
+
+        var audit = Assert.Single(ReadRestoreAudits(fixture.Database));
+        Assert.Contains("result=restore.pre-swap-failed", audit.Details, StringComparison.Ordinal);
+        Assert.Empty(Directory.GetFiles(fixture.Backups.BackupDirectory, "*.tmp"));
     }
 
     [Fact]
@@ -304,6 +431,47 @@ public sealed class BackupLifecycleTests
         }
 
         return rows;
+    }
+
+    /// <summary>Simulates a legacy row whose payload disappeared: Missing and no longer holding the date.</summary>
+    private static void MarkMissingAndReleaseDailyKey(Database database, string fileName)
+    {
+        using var connection = database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            """
+            UPDATE Backups
+               SET Status = @status, DailyKey = NULL
+             WHERE FileName = @fileName;
+            """;
+        command.Parameters.AddWithValue("@status", (int)BackupStatus.Missing);
+        command.Parameters.AddWithValue("@fileName", fileName);
+        command.ExecuteNonQuery();
+    }
+
+    private static void InsertPresentDailyRow(
+        Database database,
+        string fileName,
+        string localDate,
+        long sizeBytes,
+        string sha256)
+    {
+        using var connection = database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            """
+            INSERT INTO Backups (Id, Kind, DailyKey, LocalDate, CreatedUtc, FileName, SizeBytes, Sha256,
+                                 Status, IsRetentionAnchor, CreatedBy)
+            VALUES (@id, 0, @dailyKey, @localDate, @createdUtc, @fileName, @sizeBytes, @sha256, 0, 0, 'legacy');
+            """;
+        command.Parameters.AddWithValue("@id", Guid.NewGuid().ToString("N"));
+        command.Parameters.AddWithValue("@dailyKey", localDate);
+        command.Parameters.AddWithValue("@localDate", localDate);
+        command.Parameters.AddWithValue("@createdUtc", new DateTime(2026, 11, 14, 8, 0, 0, DateTimeKind.Utc));
+        command.Parameters.AddWithValue("@fileName", fileName);
+        command.Parameters.AddWithValue("@sizeBytes", sizeBytes);
+        command.Parameters.AddWithValue("@sha256", sha256);
+        command.ExecuteNonQuery();
     }
 
     private static void SetLiveSetting(Database database, string key, string value)

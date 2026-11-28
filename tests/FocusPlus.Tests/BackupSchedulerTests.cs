@@ -178,6 +178,21 @@ public sealed class BackupSchedulerTests
     }
 
     [Fact]
+    public async Task StartThenImmediateStop_IsSafeAndIdempotent()
+    {
+        using var fixture = new SchedulerFixture(Today);
+        fixture.Scheduler.DailyTime = new TimeSpan(23, 59, 0);
+
+        // Shutdown may race the loop's first instruction: the token is captured before the task
+        // starts, so clearing the field must not surface a NullReferenceException.
+        fixture.Scheduler.Start();
+        await fixture.Scheduler.StopAsync();
+        await fixture.Scheduler.StopAsync();
+
+        Assert.False(fixture.Scheduler.IsRunning);
+    }
+
+    [Fact]
     public void SchedulerProperties_RejectOutOfRangeValues()
     {
         using var fixture = new SchedulerFixture(Today);

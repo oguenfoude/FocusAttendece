@@ -11,6 +11,9 @@ namespace FocusPlus.Hardware;
 public sealed class ZkProtocolClient : IDisposable
 {
     private const int MaxChunk = 0xFFC0;
+
+    /// <summary>Upper bound accepted for a device-reported buffered-read size (64 MiB).</summary>
+    internal const int MaxBufferSize = 64 * 1024 * 1024;
     private readonly ZkEndpoint _endpoint;
     private readonly bool _udp;
     private readonly int _timeoutMs;
@@ -234,7 +237,7 @@ public sealed class ZkProtocolClient : IDisposable
         }
     }
 
-    private byte[] ReadBufferV2(ushort command, int fct, int ext)
+    internal byte[] ReadBufferV2(ushort command, int fct, int ext)
     {
         var payload = new byte[11];
         payload[0] = 1;
@@ -259,7 +262,13 @@ public sealed class ZkProtocolClient : IDisposable
         }
 
         var size = ZkPacket.ReadInt32(data, 1);
-        if (size <= 0)
+        if (size < 0 || size > MaxBufferSize)
+        {
+            // A hostile or broken terminal must never drive an unbounded allocation.
+            throw new ZkException($"Rejected buffered read of {size} bytes from {_endpoint} (limit {MaxBufferSize} bytes).");
+        }
+
+        if (size == 0)
         {
             TryFreeData();
             return [];
@@ -281,7 +290,15 @@ public sealed class ZkProtocolClient : IDisposable
 
             var copy = Math.Min(chunkData.Length, chunkSize);
             chunkData.AsSpan(0, copy).CopyTo(result.AsSpan(offset));
-            offset += chunkSize;
+            // Advance by what the terminal actually delivered: a fixed stride would leave a
+            // zero-filled tail that the attendance parser reads as real records.
+            offset += copy;
+
+            if (copy < chunkSize)
+            {
+                throw new ZkException(
+                    $"Short buffered chunk from {_endpoint}: requested {chunkSize} bytes at offset {offset - copy}, received {copy}.");
+            }
         }
 
         TryFreeData();
@@ -306,6 +323,11 @@ public sealed class ZkProtocolClient : IDisposable
         }
 
         var size = data.Length >= 4 ? ZkPacket.ReadInt32(data, 0) : 0;
+        if (size < 0 || size > MaxBufferSize)
+        {
+            throw new ZkException($"Rejected legacy buffered read of {size} bytes from {_endpoint} (limit {MaxBufferSize} bytes).");
+        }
+
         using var stream = new MemoryStream(size > 0 ? size : 4096);
         if (data.Length > 4)
         {

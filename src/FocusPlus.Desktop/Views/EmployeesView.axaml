@@ -2,27 +2,53 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="FocusPlus.Desktop.Views.EmployeesView">
   <Grid>
-    <Grid RowDefinitions="Auto,Auto,*">
+    <Grid RowDefinitions="Auto,*">
 
       <Border Grid.Row="0" Classes="card" Margin="0,0,0,12">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-          <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-            <TextBox x:Name="SearchBox" Width="240" Text="{Binding Search}" />
-            <TextBlock Text="{Binding CountText}" Classes="subtle" VerticalAlignment="Center" />
-          </StackPanel>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-            <Button x:Name="NewButton" Classes="primary" Command="{Binding NewCommand}" />
-            <Button x:Name="RefreshButton" Classes="ghost" Command="{Binding RefreshCommand}" />
-            <Button x:Name="ImportButton" Classes="ghost" Command="{Binding ImportFromDeviceCommand}" />
-            <Button x:Name="ClearButton" Classes="ghost" Command="{Binding ClearFiltersCommand}" />
-          </StackPanel>
-        </Grid>
+        <StackPanel Spacing="10">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <TextBox x:Name="SearchBox" Text="{Binding Search}" MinWidth="180" />
+            <TextBlock Grid.Column="1" Text="{Binding CountText}" Classes="subtle"
+                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          </Grid>
+
+          <WrapPanel Orientation="Horizontal">
+            <StackPanel Spacing="3" Width="160" Margin="0,0,12,8">
+              <TextBlock x:Name="DepartmentFilterLabel" Classes="kpi-label" TextWrapping="Wrap" />
+              <ComboBox x:Name="DepartmentFilter" ItemsSource="{Binding Departments}"
+                        SelectedItem="{Binding SelectedDepartment, Mode=TwoWay}" />
+            </StackPanel>
+            <StackPanel Spacing="3" Width="160" Margin="0,0,12,8">
+              <TextBlock x:Name="DeviceFilterLabel" Classes="kpi-label" TextWrapping="Wrap" />
+              <ComboBox x:Name="DeviceFilter" ItemsSource="{Binding Devices}"
+                        SelectedItem="{Binding SelectedDevice, Mode=TwoWay}" />
+            </StackPanel>
+            <StackPanel Spacing="3" Width="160" Margin="0,0,12,8">
+              <TextBlock x:Name="ShiftFilterLabel" Classes="kpi-label" TextWrapping="Wrap" />
+              <ComboBox x:Name="ShiftFilter" ItemsSource="{Binding Shifts}"
+                        SelectedItem="{Binding SelectedShift, Mode=TwoWay}" />
+            </StackPanel>
+            <StackPanel Spacing="3" Width="160" Margin="0,0,12,8">
+              <TextBlock x:Name="DayFilterLabel" Classes="kpi-label" TextWrapping="Wrap" />
+              <ComboBox x:Name="DayFilter" ItemsSource="{Binding DayOptions}"
+                        SelectedIndex="{Binding SelectedDayIndex, Mode=TwoWay}" />
+            </StackPanel>
+            <CheckBox x:Name="ArchivedCheck" IsChecked="{Binding ShowArchived}"
+                      Margin="0,6,12,8" VerticalAlignment="Center" />
+          </WrapPanel>
+
+          <WrapPanel Orientation="Horizontal">
+            <Button x:Name="NewButton" Classes="primary" Command="{Binding NewCommand}" Margin="0,0,8,8" />
+            <Button x:Name="RefreshButton" Classes="ghost" Command="{Binding RefreshCommand}" Margin="0,0,8,8" />
+            <Button x:Name="ImportButton" Classes="ghost" Command="{Binding ImportFromDeviceCommand}" Margin="0,0,8,8" />
+            <Button x:Name="ExportCsvButton" Classes="ghost" Click="ExportCsv_Click"
+                    Margin="0,0,8,8" IsEnabled="{Binding !IsBusy}" />
+            <Button x:Name="ClearButton" Classes="ghost" Command="{Binding ClearFiltersCommand}" Margin="0,0,8,8" />
+          </WrapPanel>
+        </StackPanel>
       </Border>
 
-      <CheckBox Grid.Row="1" x:Name="ArchivedCheck" IsChecked="{Binding ShowArchived}"
-                Margin="4,10" />
-
-      <Border Grid.Row="2" Classes="card">
+      <Border Grid.Row="1" Classes="card">
         <Grid>
           <ListBox x:Name="EmployeeList" ItemsSource="{Binding Employees}"
                    SelectedItem="{Binding SelectedEmployee, Mode=TwoWay}"
@@ -30,16 +56,18 @@
                    Background="Transparent" BorderThickness="0">
             <ListBox.ItemTemplate>
               <DataTemplate>
-                <Grid ColumnDefinitions="2*,1.2*,1*,1*,Auto" ColumnSpacing="8" Margin="0,7">
+                <Grid ColumnDefinitions="1.8*,0.9*,1.1*,0.9*,0.9*,Auto" ColumnSpacing="8" Margin="0,7">
                   <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center"
                              TextTrimming="CharacterEllipsis" />
-                  <TextBlock Grid.Column="1" Text="{Binding Department}" VerticalAlignment="Center"
+                  <TextBlock Grid.Column="1" Text="{Binding Matricule}" Classes="subtle technical"
+                             VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="2" Text="{Binding Department}" VerticalAlignment="Center"
                              TextTrimming="CharacterEllipsis" />
-                  <TextBlock Grid.Column="2" Text="{Binding Shift}" Classes="subtle" VerticalAlignment="Center"
+                  <TextBlock Grid.Column="3" Text="{Binding Shift}" Classes="subtle" VerticalAlignment="Center"
                              TextTrimming="CharacterEllipsis" />
-                  <TextBlock Grid.Column="3" Text="{Binding Pin}" Classes="subtle technical"
-                             VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="4" Text="{Binding StatusText}" VerticalAlignment="Center" Margin="8,0" />
+                  <TextBlock Grid.Column="4" Text="{Binding Pin}" Classes="subtle technical"
+                             VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="5" Text="{Binding StatusText}" VerticalAlignment="Center" Margin="8,0" />
                 </Grid>
               </DataTemplate>
             </ListBox.ItemTemplate>
@@ -63,7 +91,8 @@
       </Border>
     </Grid>
 
-    <!-- In-page drawer: right in French LTR, left in Arabic RTL (set from code-behind) -->
+    <!-- In-page drawer docks to the inline end. The root FlowDirection mirrors it in Arabic;
+         no per-drawer alignment logic exists in code-behind. -->
     <Border x:Name="Drawer" Classes="drawer" IsVisible="{Binding IsDrawerOpen}" Width="480"
             HorizontalAlignment="Right">
       <ScrollViewer>
@@ -72,14 +101,135 @@
           <TextBlock Text="{Binding EditingSubtitle}" Classes="subtle technical" />
 
           <TextBlock x:Name="ArNameLabel" Classes="kpi-label" />
-          <TextBox x:Name="ArNameBox" Text="{Binding Editing.DisplayNameAr}" />
-          <TextBlock x:Name="FrNameLabel" Classes="kpi-label" />
-          <TextBox x:Name="FrNameBox" Text="{Binding Editing.DisplayNameFr}" />
-          <TextBlock x:Name="MatriculeLabel" Classes="kpi-label" />
-          <TextBox x:Name="MatriculeBox" Text="{Binding Editing.Matricule}"
-                   IsEnabled="{Binding CanEditMatricule}" Classes="technical" />
-          <TextBlock x:Name="PinLabel" Classes="kpi-label" />
-          <TextBox x:Name="PinBox" Text="{Binding Editing.DevicePin}" Classes="technical" />
+          <TextBox x:Name="ArNameBox" Text="{Binding Editing.FullNameAr}" />
+
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+            <StackPanel Spacing="3">
+              <TextBlock x:Name="FrFirstNameLabel" Classes="kpi-label" TextWrapping="Wrap" />
+              <TextBox x:Name="FrFirstNameBox" Text="{Binding Editing.FirstNameFr}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="3">
+              <TextBlock x:Name="FrLastNameLabel" Classes="kpi-label" TextWrapping="Wrap" />
+              <TextBox x:Name="FrLastNameBox" Text="{Binding Editing.LastNameFr}" />
+            </StackPanel>
+          </Grid>
+
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+            <StackPanel Spacing="3">
+              <TextBlock x:Name="MatriculeLabel" Classes="kpi-label" />
+              <TextBox x:Name="MatriculeBox" Text="{Binding Editing.Matricule}"
+                       IsEnabled="{Binding CanEditMatricule}" Classes="technical" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="3">
+              <TextBlock x:Name="PinLabel" Classes="kpi-label" />
+              <TextBox x:Name="PinBox" Text="{Binding Editing.DevicePin}" Classes="technical" />
+            </StackPanel>
+          </Grid>
+
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+            <StackPanel Spacing="3">
+              <TextBlock x:Name="SiteLabel" Classes="kpi-label" TextWrapping="Wrap" />
+              <ComboBox x:Name="SiteBox" ItemsSource="{Binding Sites}"
+                        SelectedValueBinding="{Binding Id}"
+                        SelectedValue="{Binding Editing.SiteId, Mode=TwoWay}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="3">
+              <TextBlock x:Name="DepartmentLabel" Classes="kpi-label" TextWrapping="Wrap" />
+              <ComboBox x:Name="DepartmentBox" ItemsSource="{Binding DepartmentOptions}"
+                        SelectedValueBinding="{Binding Id}"
+                        SelectedValue="{Binding Editing.DepartmentId, Mode=TwoWay}" />
+            </StackPanel>
+          </Grid>
+
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+            <StackPanel Spacing="3">
+              <TextBlock x:Name="ShiftLabel" Classes="kpi-label" TextWrapping="Wrap" />
+              <ComboBox x:Name="ShiftBox" ItemsSource="{Binding ShiftOptions}"
+                        SelectedValueBinding="{Binding Id}"
+                        SelectedValue="{Binding Editing.WorkRuleId, Mode=TwoWay}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="3">
+              <TextBlock x:Name="DeviceLabel" Classes="kpi-label" TextWrapping="Wrap" />
+              <ComboBox x:Name="DeviceBox" ItemsSource="{Binding DeviceOptions}"
+                        SelectedValueBinding="{Binding Id}"
+                        SelectedValue="{Binding Editing.PrimaryDeviceId, Mode=TwoWay}" />
+            </StackPanel>
+          </Grid>
+
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+            <StackPanel Spacing="3">
+              <TextBlock x:Name="JobTitleArLabel" Classes="kpi-label" TextWrapping="Wrap" />
+              <TextBox x:Name="JobTitleArBox" Text="{Binding Editing.JobTitleAr}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="3">
+              <TextBlock x:Name="JobTitleFrLabel" Classes="kpi-label" TextWrapping="Wrap" />
+              <TextBox x:Name="JobTitleFrBox" Text="{Binding Editing.JobTitleFr}" />
+            </StackPanel>
+          </Grid>
+
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+            <StackPanel Spacing="3">
+              <TextBlock x:Name="PhoneLabel" Classes="kpi-label" TextWrapping="Wrap" />
+              <TextBox x:Name="PhoneBox" Text="{Binding Editing.Phone}" Classes="technical" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="3">
+              <TextBlock x:Name="DevicePasswordLabel" Classes="kpi-label" TextWrapping="Wrap" />
+              <TextBox x:Name="DevicePasswordBox" Text="{Binding Editing.DevicePassword}"
+                       PasswordChar="●" Classes="technical" />
+            </StackPanel>
+          </Grid>
+
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+            <StackPanel Spacing="3">
+              <TextBlock x:Name="HireDateLabel" Classes="kpi-label" TextWrapping="Wrap" />
+              <DatePicker x:Name="HireDatePicker" SelectedDate="{Binding Editing.HireDate, Mode=TwoWay}"
+                          HorizontalAlignment="Stretch" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="3">
+              <TextBlock x:Name="EndDateLabel" Classes="kpi-label" TextWrapping="Wrap" />
+              <DatePicker x:Name="EndDatePicker" SelectedDate="{Binding Editing.EndDate, Mode=TwoWay}"
+                          HorizontalAlignment="Stretch" />
+            </StackPanel>
+          </Grid>
+
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+            <StackPanel Spacing="3">
+              <TextBlock x:Name="PrivilegeLabel" Classes="kpi-label" TextWrapping="Wrap" />
+              <ComboBox x:Name="PrivilegeBox" ItemsSource="{Binding PrivilegeOptions}"
+                        SelectedValueBinding="{Binding Value}"
+                        SelectedValue="{Binding Editing.DevicePrivilege, Mode=TwoWay}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="3">
+              <TextBlock x:Name="CardNumberLabel" Classes="kpi-label" TextWrapping="Wrap" />
+              <NumericUpDown x:Name="CardBox" Value="{Binding Editing.CardNumber, Mode=TwoWay}"
+                             Minimum="0" Increment="1" FormatString="0" />
+            </StackPanel>
+          </Grid>
+
+          <TextBlock x:Name="BaseSalaryLabel" Classes="kpi-label" TextWrapping="Wrap" />
+          <NumericUpDown x:Name="BaseSalaryBox" Value="{Binding Editing.BaseSalaryDzd, Mode=TwoWay}"
+                         Minimum="0" Increment="1000" FormatString="0.##" />
+
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+            <StackPanel Spacing="3">
+              <TextBlock x:Name="DailyRateLabel" Classes="kpi-label" TextWrapping="Wrap" />
+              <NumericUpDown x:Name="DailyRateBox" Value="{Binding Editing.DailyRateDzd, Mode=TwoWay}"
+                             Minimum="0" Increment="100" FormatString="0.##" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="3">
+              <TextBlock x:Name="HourlyRateLabel" Classes="kpi-label" TextWrapping="Wrap" />
+              <NumericUpDown x:Name="HourlyRateBox" Value="{Binding Editing.HourlyRateDzd, Mode=TwoWay}"
+                             Minimum="0" Increment="10" FormatString="0.##" />
+            </StackPanel>
+          </Grid>
+
+          <TextBlock x:Name="OvertimeLabel" Classes="kpi-label" TextWrapping="Wrap" />
+          <NumericUpDown x:Name="OvertimeBox" Value="{Binding Editing.OvertimeMultiplier, Mode=TwoWay}"
+                         Minimum="0" Increment="0.1" FormatString="0.##" />
+
+          <TextBlock x:Name="NoteLabel" Classes="kpi-label" />
+          <TextBox x:Name="NoteBox" Text="{Binding Editing.StatusNote}"
+                   AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" />
 
           <TextBlock x:Name="DaysLabel" Classes="kpi-label" Margin="0,8,0,0" />
           <WrapPanel>
@@ -94,6 +244,9 @@
 
           <WrapPanel>
             <Button x:Name="SaveButton" Classes="primary" Command="{Binding SaveCommand}" Margin="0,8,8,0" />
+            <Button x:Name="PushButton" Classes="ghost" Command="{Binding PushCommand}" Margin="0,8,8,0" />
+            <Button x:Name="DeleteDeviceButton" Classes="ghost" Command="{Binding DeleteFromDeviceCommand}"
+                    Margin="0,8,8,0" />
             <Button x:Name="ArchiveButton" Classes="ghost" Command="{Binding ArchiveCommand}" Margin="0,8,8,0" />
             <Button x:Name="RestoreButton" Classes="ghost" Command="{Binding RestoreCommand}" Margin="0,8,8,0" />
             <Button x:Name="CloseButton" Classes="ghost" Command="{Binding CloseDrawerCommand}" Margin="0,8,8,0" />

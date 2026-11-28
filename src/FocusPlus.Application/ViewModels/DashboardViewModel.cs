@@ -189,7 +189,7 @@ public sealed class DashboardViewModel : ObservableObject
         catch (Exception ex)
         {
             _host.Logger.Error("LAN scan failed.", ex);
-            _ui.Notify(Labels.Error(ErrorCodes.Hardware, _host.Session.IsArabic, ex.Message), UiSeverity.Error);
+            _ui.Notify(Labels.Error(ErrorCodes.Hardware, _host.Session.IsArabic), UiSeverity.Error);
         }
         finally
         {

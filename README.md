@@ -14,7 +14,7 @@ Windows · Linux · macOS — one codebase, one clean design, no vendor DLLs.
 | Item | State |
 |---|---|
 | Solution `net10.0` (Domain, Data, Hardware, Application) | ✅ builds on Linux, 0 warnings |
-| Tests | ✅ **133 passed** |
+| Tests | ✅ **159 passed** |
 | Windows-only COM SDK / registry / DLLs | ✅ removed completely |
 | Live ZKTeco probe at `192.168.100.201` | ✅ correctly reports `CommKey required` |
 | Cross-platform data directory | ✅ Windows / macOS / Linux (XDG) |
@@ -85,7 +85,7 @@ src/FocusPlus.Hardware      native TCP/UDP 4370 protocol, discovery, parsers
 src/FocusPlus.Application   services, view models, exports
 src/FocusPlus.Desktop       Avalonia 11 GUI, OPGI theme, AR/FR resources
 tools/zk-probe              cross-platform field diagnostics CLI
-tests/FocusPlus.Tests       133 xUnit tests
+tests/FocusPlus.Tests       159 xUnit tests
 ```
 
 ## Device access

@@ -1,23 +1,15 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-  <!-- OPGI brand palette -->
-  <Color x:Key="EmeraldColor">#0F6B5C</Color>
-  <Color x:Key="EmeraldDeepColor">#0A4E43</Color>
-  <Color x:Key="OchreColor">#B4761F</Color>
-  <Color x:Key="SandColor">#F6F5F1</Color>
-  <Color x:Key="SurfaceColor">#FFFFFF</Color>
-  <Color x:Key="SurfaceAltColor">#EFF3F0</Color>
-  <Color x:Key="InkColor">#17231F</Color>
-  <Color x:Key="MutedColor">#6C7B75</Color>
-  <Color x:Key="LineColor">#DCE5E1</Color>
-  <Color x:Key="SuccessColor">#1E9E6A</Color>
-  <Color x:Key="WarningColor">#D08A1B</Color>
-  <Color x:Key="ErrorColor">#C0392B</Color>
-  <Color x:Key="InfoColor">#2F6FB0</Color>
+  <!-- OPGI brand palette lives in App.axaml ThemeDictionaries (Light + Dark). This file is the
+       base token/brush dictionary only: brushes reference the palette colours dynamically so a
+       variant switch re-evaluates them without reloading the dictionary. Text-safe shades: every
+       foreground token below reaches 4.5:1 on SurfaceBrush and SandBrush in both variants. Deep
+       emerald stays the fill colour (white text) so the brand does not change between variants. -->
 
   <SolidColorBrush x:Key="EmeraldBrush" Color="{DynamicResource EmeraldColor}" />
   <SolidColorBrush x:Key="EmeraldDeepBrush" Color="{DynamicResource EmeraldDeepColor}" />
+  <SolidColorBrush x:Key="EmeraldSurfaceBrush" Color="{DynamicResource EmeraldSurfaceColor}" />
   <SolidColorBrush x:Key="OchreBrush" Color="{DynamicResource OchreColor}" />
   <SolidColorBrush x:Key="SandBrush" Color="{DynamicResource SandColor}" />
   <SolidColorBrush x:Key="SurfaceBrush" Color="{DynamicResource SurfaceColor}" />
@@ -29,6 +21,9 @@
   <SolidColorBrush x:Key="WarningBrush" Color="{DynamicResource WarningColor}" />
   <SolidColorBrush x:Key="ErrorBrush" Color="{DynamicResource ErrorColor}" />
   <SolidColorBrush x:Key="InfoBrush" Color="{DynamicResource InfoColor}" />
+  <SolidColorBrush x:Key="SuccessSurfaceBrush" Color="{DynamicResource SuccessSurfaceColor}" />
+  <SolidColorBrush x:Key="WarningSurfaceBrush" Color="{DynamicResource WarningSurfaceColor}" />
+  <SolidColorBrush x:Key="ErrorSurfaceBrush" Color="{DynamicResource ErrorSurfaceColor}" />
 
   <x:Double x:Key="Space2">4</x:Double>
   <x:Double x:Key="Space3">8</x:Double>

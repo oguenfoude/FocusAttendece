@@ -11,6 +11,8 @@
             <TextBlock Text="{Binding SdkStatus}" Classes="subtle" TextWrapping="Wrap" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <CheckBox x:Name="ArchivedCheck" IsChecked="{Binding ShowArchived, Mode=TwoWay}"
+                      VerticalAlignment="Center" />
             <Button x:Name="ScanButton" Classes="primary" Command="{Binding ScanCommand}" />
             <Button x:Name="RefreshButton" Classes="ghost" Click="Refresh_Click" />
             <Button x:Name="AddButton" Classes="ghost" Command="{Binding AddByIpCommand}" />
@@ -20,14 +22,15 @@
 
       <TextBlock Grid.Row="1" Text="{Binding StatusMessage}" Classes="subtle" Margin="4,0,4,10" />
 
-      <Grid Grid.Row="2" ColumnDefinitions="*,360" ColumnSpacing="10">
+      <!-- Proportional split: the scan column keeps a usable width at 1024 px without a fixed 360 px lane. -->
+      <Grid Grid.Row="2" ColumnDefinitions="3*,2*" ColumnSpacing="10">
         <Border Grid.Column="0" Classes="card">
           <Grid>
             <DockPanel>
               <TextBlock x:Name="ListTitle" Classes="section-title" DockPanel.Dock="Top" Margin="0,0,0,10" />
               <ListBox x:Name="DeviceList" ItemsSource="{Binding Devices}"
                        SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
-                       SelectionChanged="DeviceList_SelectionChanged"
+                       KeyDown="DeviceList_KeyDown"
                        Background="Transparent" BorderThickness="0">
                 <ListBox.ItemTemplate>
                   <DataTemplate>
@@ -70,21 +73,24 @@
           <DockPanel>
             <TextBlock x:Name="ScanTitle" Classes="section-title" DockPanel.Dock="Top" Margin="0,0,0,6" />
             <TextBlock Text="{Binding ScanFound}" Classes="subtle" DockPanel.Dock="Top" Margin="0,0,0,8" />
-            <ItemsControl ItemsSource="{Binding ScanResults}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                  <Border Classes="soft" Margin="0,0,0,6">
-                    <Grid RowDefinitions="Auto,Auto,Auto">
-                      <TextBlock Text="{Binding IpAddress}" FontWeight="SemiBold" Classes="technical" />
-                      <TextBlock Grid.Row="1" Text="{Binding HandshakeText}" Classes="subtle" />
-                      <Button Grid.Row="2" x:Name="AddFound" Classes="ghost" Margin="0,6,0,0"
-                              Content="+" Command="{Binding $parent[ItemsControl].DataContext.AddDiscoveredCommand}"
-                              CommandParameter="{Binding}" />
-                    </Grid>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <ItemsControl ItemsSource="{Binding ScanResults}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Classes="soft" Margin="0,0,0,6">
+                      <Grid RowDefinitions="Auto,Auto,Auto,Auto">
+                        <TextBlock Text="{Binding IpAddress}" FontWeight="SemiBold" Classes="technical" />
+                        <TextBlock Grid.Row="1" Text="{Binding Clock}" Classes="subtle technical" />
+                        <TextBlock Grid.Row="2" Text="{Binding StateText}" Classes="subtle" TextWrapping="Wrap" />
+                        <Button Grid.Row="3" x:Name="AddFound" Classes="ghost" Margin="0,6,0,0"
+                                Content="+" Command="{Binding $parent[ItemsControl].DataContext.AddDiscoveredCommand}"
+                                CommandParameter="{Binding}" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
           </DockPanel>
         </Border>
       </Grid>
@@ -93,13 +99,15 @@
                  MaxHeight="60" TextWrapping="Wrap" Margin="4,8,4,0" />
     </Grid>
 
-    <!-- In-page drawer: right in French LTR, left in Arabic RTL (set from code-behind) -->
+    <!-- In-page drawer: the root flow direction mirrors the whole subtree,
+         so HorizontalAlignment="Right" renders on the left in Arabic and on the right in French. -->
     <Border x:Name="Drawer" Classes="drawer" IsVisible="{Binding IsDrawerOpen}" Width="460"
             HorizontalAlignment="Right">
       <ScrollViewer>
-        <StackPanel Spacing="12" DataContext="{Binding}" KeyboardNavigation.TabNavigation="Cycle">
+        <StackPanel Spacing="10" DataContext="{Binding}" KeyboardNavigation.TabNavigation="Cycle">
           <TextBlock Text="{Binding DrawerTitle}" Classes="section-title" />
           <TextBlock Text="{Binding SelectedDeviceSubtitle}" Classes="subtle technical" />
+          <TextBlock Text="{Binding SelectedDevice.ClockText}" Classes="subtle technical" />
 
           <TextBlock x:Name="NameLabel" Classes="kpi-label" />
           <TextBox x:Name="NameBox" Text="{Binding EditName}" IsEnabled="{Binding CanEditName}" />
@@ -119,20 +127,54 @@
           <TextBox Text="{Binding EditMask}" Classes="technical" />
           <TextBlock x:Name="GatewayLabel" Classes="kpi-label" />
           <TextBox Text="{Binding EditGateway}" Classes="technical" />
+          <Button x:Name="ApplyNetworkButton" Classes="ghost" Command="{Binding ApplyNetworkCommand}"
+                  HorizontalAlignment="Left" Margin="0,2,0,2" />
           <TextBlock x:Name="NoteLabel" Classes="kpi-label" />
           <TextBox Text="{Binding EditNote}" AcceptsReturn="True" Height="70" />
+
+          <Border Classes="soft">
+            <StackPanel Spacing="8">
+              <TextBlock x:Name="UsersTitle" Classes="kpi-label" />
+              <ListBox x:Name="DeviceUsersList" ItemsSource="{Binding DeviceUsers}"
+                       SelectedItem="{Binding SelectedDeviceUser, Mode=TwoWay}"
+                       MaxHeight="160" Background="Transparent" BorderThickness="0">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <Border Padding="6,4" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                        <TextBlock Text="{Binding Pin}" Classes="subtle technical" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="2" Spacing="1" HorizontalAlignment="Right">
+                          <TextBlock Text="{Binding PrivilegeText}" Classes="subtle" HorizontalAlignment="Right" />
+                          <TextBlock Text="{Binding LinkText}" Classes="subtle" HorizontalAlignment="Right"
+                                     MaxWidth="150" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
+                <Button x:Name="ImportAllButton" Classes="ghost" Command="{Binding ImportAllUsersCommand}" />
+                <Button x:Name="ImportSelectedButton" Classes="ghost" Command="{Binding ImportSelectedUserCommand}" />
+              </WrapPanel>
+            </StackPanel>
+          </Border>
 
           <TextBlock Text="{Binding InfoDump}" Classes="subtle technical" TextWrapping="Wrap"
                      IsVisible="{Binding HasInfoDump}" MaxHeight="160" />
 
-          <WrapPanel Orientation="Horizontal">
-            <Button x:Name="SaveButton" Classes="primary" Command="{Binding SaveDeviceCommand}" Margin="0,0,8,8" />
-            <Button x:Name="PullButton" Classes="ghost" Command="{Binding PullSelectedCommand}" Margin="0,0,8,8" />
-            <Button x:Name="SyncButton" Classes="ghost" Command="{Binding SyncSelectedCommand}" Margin="0,0,8,8" />
-            <Button x:Name="RebootButton" Classes="ghost" Command="{Binding RebootCommand}" Margin="0,0,8,8" />
-            <Button x:Name="UsersButton" Classes="ghost" Command="{Binding ReadUsersCommand}" Margin="0,0,8,8" />
-            <Button x:Name="DumpButton" Classes="ghost" Command="{Binding DumpInfoCommand}" Margin="0,0,8,8" />
-            <Button x:Name="CloseButton" Classes="ghost" Command="{Binding CloseDrawerCommand}" Margin="0,0,8,8" />
+          <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
+            <Button x:Name="SaveButton" Classes="primary" Command="{Binding SaveDeviceCommand}" />
+            <Button x:Name="PullButton" Classes="ghost" Command="{Binding PullSelectedCommand}" />
+            <Button x:Name="SyncButton" Classes="ghost" Command="{Binding SyncSelectedCommand}" />
+            <Button x:Name="RebootButton" Classes="ghost" Command="{Binding RebootCommand}" />
+            <Button x:Name="UsersButton" Classes="ghost" Command="{Binding ReadUsersCommand}" />
+            <Button x:Name="DumpButton" Classes="ghost" Command="{Binding DumpInfoCommand}" />
+            <Button x:Name="ArchiveButton" Classes="ghost" Command="{Binding ArchiveCommand}" />
+            <Button x:Name="RestoreButton" Classes="ghost" Command="{Binding RestoreCommand}" />
+            <Button x:Name="CloseButton" Classes="ghost" Command="{Binding CloseDrawerCommand}" />
           </WrapPanel>
         </StackPanel>
       </ScrollViewer>

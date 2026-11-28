@@ -112,8 +112,25 @@ public sealed class BackupSchedulerService : IAsyncDisposable
                 return;
             }
 
-            _cancellation = new CancellationTokenSource();
-            _loop = Task.Run(() => LoopAsync(_cancellation.Token));
+            // A completed loop leaves its source behind; it is no longer observed, so release it.
+            _cancellation?.Dispose();
+
+            var cancellation = new CancellationTokenSource();
+            _cancellation = cancellation;
+            try
+            {
+                // The token is captured before the task is queued: StopAsync may clear the field
+                // immediately, so the loop must never read _cancellation from a pool thread.
+                var token = cancellation.Token;
+                _loop = Task.Run(() => LoopAsync(token));
+            }
+            catch
+            {
+                _cancellation = null;
+                _loop = null;
+                cancellation.Dispose();
+                throw;
+            }
         }
     }
 
@@ -129,12 +146,22 @@ public sealed class BackupSchedulerService : IAsyncDisposable
             _loop = null;
         }
 
+        // Idempotent and safe before Start: the fields are cleared under the lock, so a second
+        // or concurrent stop observes null and returns without touching a disposed source.
         if (cancellation is null)
         {
             return;
         }
 
-        await cancellation.CancelAsync().ConfigureAwait(false);
+        try
+        {
+            await cancellation.CancelAsync().ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Another shutdown path already released the source; the loop is covered below.
+        }
+
         if (loop is not null)
         {
             try

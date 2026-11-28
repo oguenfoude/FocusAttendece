@@ -1,11 +1,12 @@
 using Avalonia;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
 using Avalonia.Markup.Xaml;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using FocusPlus.Application;
 using FocusPlus.Application.ViewModels;
@@ -20,8 +21,8 @@ public partial class EmployeesView : UserControl
     private readonly Border _loading;
     private readonly StackPanel _empty;
     private readonly TextBox _arNameBox;
-    private EmployeeRowVm? _lastRow;
-    private bool _suppressSelection;
+    private bool _exporting;
+    private bool _loadFailed;
     private bool _detached;
 
     public EmployeesView()
@@ -49,34 +50,33 @@ public partial class EmployeesView : UserControl
 
     private async Task LoadAsync()
     {
+        _loadFailed = false;
         try
         {
             await _vm.RefreshAsync();
         }
         catch (Exception ex)
         {
+            _loadFailed = true;
             App.Host.Logger.Error("Employee workspace load failed.", ex);
             App.Messenger.Notify(Lang.Get("ErrorLoad"), UiSeverity.Error);
         }
         finally
         {
+            // The VM enables import only after the device list is populated; it does not raise
+            // CanExecuteChanged itself when the collection grows.
+            _vm.ImportFromDeviceCommand.RaiseCanExecuteChanged();
             SetLoading(false);
         }
     }
 
     private void EmployeeList_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (_suppressSelection || _detached)
+        if (_detached || e.AddedItems.Count == 0 || e.AddedItems[0] is not EmployeeRowVm row)
         {
             return;
         }
 
-        if (e.AddedItems.Count == 0 || e.AddedItems[0] is not EmployeeRowVm row)
-        {
-            return;
-        }
-
-        _lastRow = row;
         _vm.EditCommand.Execute(row);
         FocusDrawer();
     }
@@ -85,11 +85,21 @@ public partial class EmployeesView : UserControl
     {
         if (e.PropertyName == nameof(EmployeesViewModel.IsDrawerOpen) && !_vm.IsDrawerOpen)
         {
+            // Clearing the selection lets the same row raise SelectionChanged again on reopen.
+            _vm.SelectedEmployee = null;
             RestoreListFocus();
         }
     }
 
-    private void OnRowsChanged(object? sender, NotifyCollectionChangedEventArgs e) => UpdateEmptyState();
+    private void OnRowsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (_vm.SelectedEmployee is { } selected && !_vm.Employees.Contains(selected))
+        {
+            _vm.SelectedEmployee = null;
+        }
+
+        UpdateEmptyState();
+    }
 
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
@@ -121,23 +131,7 @@ public partial class EmployeesView : UserControl
         }, DispatcherPriority.Input);
 
     private void RestoreListFocus() =>
-        Dispatcher.UIThread.Post(() =>
-        {
-            _suppressSelection = true;
-            try
-            {
-                if (_lastRow is not null && _vm.Employees.Contains(_lastRow))
-                {
-                    _list.SelectedItem = _lastRow;
-                }
-            }
-            finally
-            {
-                _suppressSelection = false;
-            }
-
-            _list.Focus();
-        }, DispatcherPriority.Input);
+        Dispatcher.UIThread.Post(() => _list.Focus(), DispatcherPriority.Input);
 
     private void SetLoading(bool loading)
     {
@@ -145,30 +139,122 @@ public partial class EmployeesView : UserControl
         UpdateEmptyState();
     }
 
-    private void UpdateEmptyState()
+    private void UpdateEmptyState() =>
+        _empty.IsVisible = !_loading.IsVisible && !_loadFailed && _vm.Employees.Count == 0;
+
+    private async void ExportCsv_Click(object? sender, RoutedEventArgs e) => await ExportCsvAsync();
+
+    private async Task ExportCsvAsync()
     {
-        _empty.IsVisible = !_loading.IsVisible && _vm.Employees.Count == 0;
+        if (_exporting || _vm.IsBusy)
+        {
+            return;
+        }
+
+        _exporting = true;
+        try
+        {
+            var top = TopLevel.GetTopLevel(this);
+            if (top?.StorageProvider is null)
+            {
+                App.Messenger.Notify(Lang.Get("ExportFailed"), UiSeverity.Error);
+                return;
+            }
+
+            var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = Lang.Get("ExportCsv"),
+                SuggestedFileName = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"employees-{DateTime.Now:yyyyMMdd}.csv"),
+                DefaultExtension = "csv",
+                ShowOverwritePrompt = true,
+                FileTypeChoices = new[]
+                {
+                    new FilePickerFileType("CSV")
+                    {
+                        Patterns = new[] { "*.csv" }
+                    }
+                }
+            });
+
+            if (file is null)
+            {
+                App.Messenger.Notify(Lang.Get("ExportCancelled"), UiSeverity.Info);
+                return;
+            }
+
+            var path = file.TryGetLocalPath();
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                App.Messenger.Notify(Lang.Get("ExportFailed"), UiSeverity.Error);
+                return;
+            }
+
+            var written = _vm.ExportCsv(path);
+            App.Messenger.Notify(
+                $"{Lang.Get("ExportSaved")}: {Path.GetFileName(written)}",
+                UiSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            App.Host.Logger.Error("Employee export failed.", ex);
+            App.Messenger.Notify(Lang.Get("ErrorExport"), UiSeverity.Error);
+        }
+        finally
+        {
+            _exporting = false;
+        }
     }
 
     private void ApplyLanguage()
     {
         FlowDirection = App.Direction;
-        _drawer.HorizontalAlignment = App.IsArabic ? HorizontalAlignment.Left : HorizontalAlignment.Right;
 
         Set("SearchBox", "Search");
         Set("NewButton", "NewEmployee");
         Set("RefreshButton", "Refresh");
         Set("ImportButton", "ImportFromDevice");
+        Set("ExportCsvButton", "ExportCsv");
         Set("ClearButton", "ClearFilters");
-        Set("ArNameLabel", "Name");
-        Set("FrNameLabel", "Name");
+
+        Set("DepartmentFilterLabel", "Services");
+        Set("DeviceFilterLabel", "Device");
+        Set("ShiftFilterLabel", "Shifts");
+        Set("DayFilterLabel", "Date");
+        Set("ArchivedCheck", "ShowArchived");
+
+        Set("ArNameLabel", "FullNameAr");
+        Set("FrFirstNameLabel", "FirstName");
+        Set("FrLastNameLabel", "LastName");
         Set("MatriculeLabel", "Matricule");
         Set("PinLabel", "Pin");
+        Set("SiteLabel", "Site");
+        Set("DepartmentLabel", "Services");
+        Set("ShiftLabel", "Shifts");
+        Set("DeviceLabel", "PrimaryDevice");
+        Set("JobTitleArLabel", "JobTitleAr");
+        Set("JobTitleFrLabel", "JobTitleFr");
+        Set("PhoneLabel", "Phone");
+        Set("DevicePasswordLabel", "Password");
+        Set("HireDateLabel", "HireDate");
+        Set("EndDateLabel", "EndDate");
+        Set("PrivilegeLabel", "DevicePrivilege");
+        Set("CardNumberLabel", "CardNumber");
+        Set("BaseSalaryLabel", "BaseSalary");
+        Set("DailyRateLabel", "DailyRate");
+        Set("HourlyRateLabel", "HourlyRate");
+        Set("OvertimeLabel", "OvertimeMultiplier");
+        Set("NoteLabel", "Note");
         Set("DaysLabel", "WorkDays");
+
         Set("SaveButton", "Save");
+        Set("PushButton", "PushToDevice");
+        Set("DeleteDeviceButton", "DeleteFromDevice");
         Set("ArchiveButton", "Archive");
         Set("RestoreButton", "Restore");
         Set("CloseButton", "Close");
+
         Set("SunCheck", "Sun");
         Set("MonCheck", "Mon");
         Set("TueCheck", "Tue");
@@ -176,42 +262,31 @@ public partial class EmployeesView : UserControl
         Set("ThuCheck", "Thu");
         Set("FriCheck", "Fri");
         Set("SatCheck", "Sat");
+
         Set("EmptyTitle", "EmptyEmployees");
         Set("EmptyHint", "EmptyEmployeesHint");
         Set("EmptyAction", "NewEmployee");
         Set("LoadingText", "Loading");
-
-        var archived = this.FindControl<CheckBox>("ArchivedCheck");
-        if (archived is not null) archived.Content = Lang.Get("ShowArchived");
     }
 
-    private void Set(string control, string key)
+    private void Set(string control, string key) => SetText(control, Lang.Get(key));
+
+    private void SetText(string control, string text)
     {
-        var text = this.FindControl<TextBlock>(control);
-        if (text is not null)
+        switch (this.FindControl<Control>(control))
         {
-            text.Text = Lang.Get(key);
-            return;
-        }
-
-        var button = this.FindControl<Button>(control);
-        if (button is not null)
-        {
-            button.Content = Lang.Get(key);
-            return;
-        }
-
-        var box = this.FindControl<TextBox>(control);
-        if (box is not null)
-        {
-            box.Watermark = Lang.Get(key);
-            return;
-        }
-
-        var check = this.FindControl<CheckBox>(control);
-        if (check is not null)
-        {
-            check.Content = Lang.Get(key);
+            case TextBlock label:
+                label.Text = text;
+                break;
+            case CheckBox check:
+                check.Content = text;
+                break;
+            case Button button:
+                button.Content = text;
+                break;
+            case TextBox box:
+                box.Watermark = text;
+                break;
         }
     }
 

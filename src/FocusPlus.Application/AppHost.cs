@@ -40,14 +40,26 @@ public sealed class AppHost : IAsyncDisposable
         Auth = new AuthService(Users, Audit);
         Organization = new OrganizationService(Sites, Departments, Audit);
         Shifts = new WorkRuleService(WorkRules, Audit);
-        EmployeeDirectory = new EmployeeService(EmployeeRepo, Departments, WorkRules, DeviceRepo, PunchRepo, Audit, HardwareLogs, Hardware);
+        EmployeeDirectory = new EmployeeService(EmployeeRepo, Departments, WorkRules, DeviceRepo, Audit, HardwareLogs, Hardware);
         Devices = new DeviceService(DeviceRepo, EmployeeRepo, PunchRepo, Audit, HardwareLogs, Hardware, Logger);
         Attendance = new AttendanceService(EmployeeRepo, Departments, WorkRules, PunchRepo, AdjustmentRepo, DeviceRepo, Audit);
         Dashboard = new DashboardService(Attendance, Devices, PunchRepo, Departments, WorkRules, EmployeeRepo);
         Settings = new SettingsService(Db, Backups, Preferences, Users, Auth, Audit);
         Monitor = new DeviceMonitorService(Devices, Logger);
         BackupScheduler = new BackupSchedulerService(Backups, Logger);
+
+        // A restore replaces the live database file, so both background loops are suspended for
+        // the swap and resumed afterwards (see the handlers below).
+        Backups.BeforeDatabaseSwap = SuspendForDatabaseSwap;
+        Backups.AfterDatabaseSwap = ResumeAfterDatabaseSwap;
     }
+
+    private static readonly TimeSpan RestoreStopTimeout = TimeSpan.FromSeconds(10);
+    private readonly object _restoreGate = new();
+    private bool _swapSuspended;
+    private bool _monitorWasRunning;
+    private bool _schedulerWasRunning;
+    private bool _disposed;
 
     public string DataDirectory { get; }
 
@@ -175,10 +187,109 @@ public sealed class AppHost : IAsyncDisposable
 
     public void StartMonitoring() => StartBackgroundServices();
 
+    /// <summary>
+    /// BackupService hook: stops both background loops before the live database file is replaced.
+    /// Runs on the restore thread and never throws; a loop that cannot stop in time is logged and
+    /// the restore still proceeds.
+    /// </summary>
+    private void SuspendForDatabaseSwap()
+    {
+        bool monitor;
+        bool scheduler;
+        lock (_restoreGate)
+        {
+            if (_swapSuspended)
+            {
+                return;
+            }
+
+            _swapSuspended = true;
+            _monitorWasRunning = Monitor.IsRunning;
+            _schedulerWasRunning = BackupScheduler.IsRunning;
+            monitor = _monitorWasRunning;
+            scheduler = _schedulerWasRunning;
+        }
+
+        StopForRestore(BackupScheduler.StopAsync, "backup scheduler", scheduler);
+        StopForRestore(Monitor.StopAsync, "device monitor", monitor);
+    }
+
+    /// <summary>
+    /// BackupService hook: restarts the loops that were running before the swap, whether the
+    /// restore succeeded or failed. Never throws.
+    /// </summary>
+    private void ResumeAfterDatabaseSwap()
+    {
+        bool monitor;
+        bool scheduler;
+        lock (_restoreGate)
+        {
+            if (!_swapSuspended)
+            {
+                return;
+            }
+
+            _swapSuspended = false;
+            monitor = _monitorWasRunning;
+            scheduler = _schedulerWasRunning;
+        }
+
+        StartForRestore(BackupScheduler.Start, "backup scheduler", scheduler);
+        StartForRestore(Monitor.Start, "device monitor", monitor);
+    }
+
+    private void StopForRestore(Func<Task> stop, string name, bool wasRunning)
+    {
+        if (!wasRunning)
+        {
+            return;
+        }
+
+        try
+        {
+            // Bounded wait: the loop may be inside a backup that is itself blocked on the restore gate.
+            if (!stop().Wait(RestoreStopTimeout))
+            {
+                Logger.Error($"The {name} did not stop within {RestoreStopTimeout.TotalSeconds:0}s before the database swap.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.Error($"The {name} could not be stopped before the database swap.", ex);
+        }
+    }
+
+    private void StartForRestore(Action start, string name, bool wasRunning)
+    {
+        if (!wasRunning)
+        {
+            return;
+        }
+
+        try
+        {
+            start();
+        }
+        catch (Exception ex)
+        {
+            Logger.Error($"The {name} could not be restarted after the database restore.", ex);
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        Backups.BeforeDatabaseSwap = static () => { };
+        Backups.AfterDatabaseSwap = static () => { };
+
         await BackupScheduler.StopAsync().ConfigureAwait(false);
         await Monitor.StopAsync().ConfigureAwait(false);
+        Backups.Dispose();
         Db.Dispose();
     }
 }

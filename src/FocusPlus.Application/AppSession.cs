@@ -21,5 +21,19 @@ public sealed class AppSession
 
     public bool MustChangePassword { get; private set; }
 
-    public void SignOut() => User = null;
+    /// <summary>Clears the forced-change gate once the operator has replaced the seeded password.</summary>
+    public void MarkPasswordChanged()
+    {
+        MustChangePassword = false;
+        if (User is not null)
+        {
+            User.MustChangePassword = false;
+        }
+    }
+
+    public void SignOut()
+    {
+        User = null;
+        MustChangePassword = false;
+    }
 }

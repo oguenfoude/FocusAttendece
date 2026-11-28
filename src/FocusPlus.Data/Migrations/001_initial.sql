@@ -160,6 +160,19 @@ CREATE INDEX IF NOT EXISTS IX_Punches_EmployeeTime ON Punches(EmployeeId, PunchT
 CREATE INDEX IF NOT EXISTS IX_Punches_PinTime ON Punches(DevicePin, PunchTimeLocal);
 CREATE INDEX IF NOT EXISTS IX_Punches_Device ON Punches(DeviceId);
 
+-- Raw punches are insert-only: corrections go through AttendanceAdjustments, never by rewriting a scan.
+CREATE TRIGGER IF NOT EXISTS TR_Punches_NoUpdate
+BEFORE UPDATE ON Punches
+BEGIN
+    SELECT RAISE(ABORT, 'punches.immutable');
+END;
+
+CREATE TRIGGER IF NOT EXISTS TR_Punches_NoDelete
+BEFORE DELETE ON Punches
+BEGIN
+    SELECT RAISE(ABORT, 'punches.immutable');
+END;
+
 CREATE TABLE IF NOT EXISTS AttendanceAdjustments (
     Id                      TEXT PRIMARY KEY NOT NULL,
     EmployeeId              TEXT NOT NULL REFERENCES Employees(Id),

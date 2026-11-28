@@ -5,25 +5,51 @@
     <Grid RowDefinitions="Auto,Auto,*">
 
       <Border Grid.Row="0" Classes="card" Margin="0,0,0,12">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-          <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-            <Button x:Name="TodayButton" Classes="ghost" Command="{Binding TodayCommand}" />
-            <Button x:Name="WeekButton" Classes="ghost" Command="{Binding WeekCommand}" />
-            <Button x:Name="MonthButton" Classes="ghost" Command="{Binding MonthCommand}" />
-            <TextBlock Text="{Binding SummaryText}" Classes="subtle" VerticalAlignment="Center"
-                       TextTrimming="CharacterEllipsis" />
-          </StackPanel>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <StackPanel Spacing="8">
+          <WrapPanel>
+            <StackPanel Margin="0,0,12,8">
+              <TextBlock x:Name="RangeLabel" Classes="kpi-label" />
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <CalendarDatePicker x:Name="FromPicker" SelectedDate="{Binding FromDate, Mode=TwoWay}"
+                                    Watermark="dd/MM/yyyy" />
+                <TextBlock Text="→" Classes="subtle" VerticalAlignment="Center" />
+                <CalendarDatePicker x:Name="ToPicker" SelectedDate="{Binding ToDate, Mode=TwoWay}"
+                                    Watermark="dd/MM/yyyy" />
+              </StackPanel>
+            </StackPanel>
+            <ComboBox x:Name="EmployeeFilter" ItemsSource="{Binding Employees}"
+                      SelectedItem="{Binding SelectedEmployee, Mode=TwoWay}"
+                      MinWidth="150" MaxWidth="210" Margin="0,0,10,8" VerticalAlignment="Bottom" />
+            <ComboBox x:Name="DepartmentFilter" ItemsSource="{Binding Departments}"
+                      SelectedItem="{Binding SelectedDepartment, Mode=TwoWay}"
+                      MinWidth="130" MaxWidth="180" Margin="0,0,10,8" VerticalAlignment="Bottom" />
+            <ComboBox x:Name="DeviceFilter" ItemsSource="{Binding Devices}"
+                      SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
+                      MinWidth="130" MaxWidth="180" Margin="0,0,10,8" VerticalAlignment="Bottom" />
+            <ComboBox x:Name="ShiftFilter" ItemsSource="{Binding Shifts}"
+                      SelectedItem="{Binding SelectedShift, Mode=TwoWay}"
+                      MinWidth="130" MaxWidth="180" Margin="0,0,10,8" VerticalAlignment="Bottom" />
+            <ComboBox x:Name="StatusFilter" ItemsSource="{Binding Statuses}"
+                      SelectedItem="{Binding SelectedStatus, Mode=TwoWay}"
+                      MinWidth="120" MaxWidth="170" Margin="0,0,10,8" VerticalAlignment="Bottom" />
+            <Button x:Name="ClearFiltersButton" Classes="ghost" Margin="0,0,0,8"
+                    Command="{Binding ClearFiltersCommand}" />
+          </WrapPanel>
+          <WrapPanel>
+            <Button x:Name="TodayButton" Classes="ghost" Command="{Binding TodayCommand}" Margin="0,0,8,0" />
+            <Button x:Name="WeekButton" Classes="ghost" Command="{Binding WeekCommand}" Margin="0,0,8,0" />
+            <Button x:Name="MonthButton" Classes="ghost" Command="{Binding MonthCommand}" Margin="0,0,8,0" />
             <Button x:Name="ExportCsvButton" Classes="ghost" Click="ExportCsv_Click"
-                    IsEnabled="{Binding !IsBusy}" />
+                    IsEnabled="{Binding !IsBusy}" Margin="0,0,8,0" />
             <Button x:Name="ExportHtmlButton" Classes="ghost" Click="ExportHtml_Click"
-                    IsEnabled="{Binding !IsBusy}" />
+                    IsEnabled="{Binding !IsBusy}" Margin="0,0,8,0" />
             <Button x:Name="RefreshButton" Classes="primary" Command="{Binding RefreshCommand}" />
-          </StackPanel>
-        </Grid>
+          </WrapPanel>
+        </StackPanel>
       </Border>
 
-      <TextBlock Grid.Row="1" Text="{Binding SummaryText}" Classes="subtle" Margin="4,0,4,10" />
+      <TextBlock Grid.Row="1" Text="{Binding SummaryText}" Classes="subtle" Margin="4,0,4,10"
+                 TextWrapping="Wrap" />
 
       <Border Grid.Row="2" Classes="card">
         <Grid>
@@ -67,7 +93,7 @@
       </Border>
     </Grid>
 
-    <!-- In-page detail drawer: right in French LTR, left in Arabic RTL (set from code-behind) -->
+    <!-- In-page detail drawer: inherits the workspace FlowDirection (right in FR/LTR, left in AR/RTL). -->
     <Border x:Name="Drawer" Classes="drawer" IsVisible="{Binding IsDetailOpen}" Width="520"
             HorizontalAlignment="Right">
       <ScrollViewer>
@@ -101,6 +127,68 @@
                    Classes="technical" />
           <TextBox x:Name="ManualNoteBox" Text="{Binding ManualNote}" />
           <Button x:Name="AddManualButton" Classes="primary" Click="AddManual_Click" />
+
+          <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0"
+                  Padding="0,10,0,0" Margin="0,6,0,0">
+            <StackPanel Spacing="8">
+              <TextBlock x:Name="ExceptionKindLabel" Classes="kpi-label" />
+              <ComboBox x:Name="ExceptionKindBox" ItemsSource="{Binding ExceptionKinds}"
+                        SelectedItem="{Binding SelectedExceptionKind, Mode=TwoWay}"
+                        HorizontalAlignment="Stretch" />
+
+              <StackPanel Spacing="4">
+                <TextBlock x:Name="ExceptionWindowLabel" Classes="kpi-label" />
+                <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8">
+                  <TextBox x:Name="ExceptionStartBox" Text="{Binding ExceptionStart}"
+                           Classes="technical" Watermark="HH:mm" />
+                  <TextBlock Grid.Column="1" Text="→" Classes="subtle" VerticalAlignment="Center" />
+                  <TextBox Grid.Column="2" x:Name="ExceptionEndBox" Text="{Binding ExceptionEnd}"
+                           Classes="technical" Watermark="HH:mm" />
+                </Grid>
+              </StackPanel>
+
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <TextBlock x:Name="ExceptionMinutesLabel" Classes="kpi-label" />
+                  <TextBox x:Name="ExceptionMinutesBox" Text="{Binding ExceptionMinutes}"
+                           Classes="technical" Watermark="0" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock x:Name="ExceptionReferenceLabel" Classes="kpi-label" />
+                  <TextBox x:Name="ExceptionReferenceBox" Text="{Binding ExceptionReference}" />
+                </StackPanel>
+              </Grid>
+
+              <TextBlock x:Name="ExceptionNoteLabel" Classes="kpi-label" />
+              <TextBox x:Name="ExceptionNoteBox" Text="{Binding ExceptionNote}" />
+              <Button x:Name="AddExceptionButton" Classes="primary"
+                      Command="{Binding AddExceptionCommand}" />
+            </StackPanel>
+          </Border>
+
+          <TextBlock x:Name="AdjustmentsLabel" Classes="kpi-label" Margin="0,8,0,0" />
+          <ItemsControl x:Name="AdjustmentsList" ItemsSource="{Binding DetailAdjustments}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Classes="soft" Margin="0,0,0,6">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="{Binding Kind}" FontWeight="SemiBold"
+                                 TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Window}" Classes="subtle technical" />
+                      <TextBlock Text="{Binding Date}" Classes="subtle technical" />
+                      <TextBlock Text="{Binding Minutes}" Classes="subtle technical" />
+                      <TextBlock Text="{Binding Note}" Classes="subtle" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="1" x:Name="ArchiveAdjustmentButton" Classes="ghost"
+                            Content="{Binding $parent[ItemsControl].Tag}"
+                            Command="{Binding $parent[ItemsControl].DataContext.ArchiveAdjustmentCommand}"
+                            CommandParameter="{Binding}" VerticalAlignment="Center" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
 
           <Button x:Name="CloseButton" Classes="ghost" Command="{Binding CloseDetailCommand}" />
         </StackPanel>

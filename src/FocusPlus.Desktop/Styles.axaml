@@ -47,7 +47,7 @@
 
   <!-- Buttons -->
   <Style Selector="Button.primary">
-    <Setter Property="Background" Value="{DynamicResource EmeraldBrush}" />
+    <Setter Property="Background" Value="{DynamicResource EmeraldSurfaceBrush}" />
     <Setter Property="Foreground" Value="White" />
     <Setter Property="CornerRadius" Value="{DynamicResource RadiusSmall}" />
     <Setter Property="Padding" Value="16,9" />

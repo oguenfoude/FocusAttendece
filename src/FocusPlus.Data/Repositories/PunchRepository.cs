@@ -5,7 +5,36 @@ namespace FocusPlus.Data.Repositories;
 
 public sealed class PunchRepository(IConnectionFactory factory) : RepositoryBase(factory)
 {
-    /// <summary>Inserts raw scans, ignoring duplicates through the unique dedupe key. Returns inserted rows.</summary>
+    /// <summary>
+    /// Explicit projection kept to the Punch shape. The effective employee is
+    /// COALESCE(raw EmployeeId, link EmployeeId) so scans imported before their
+    /// employee existed still reach attendance without rewriting Punches.
+    /// </summary>
+    private const string PunchProjection =
+        """
+        SELECT p.Id AS Id,
+               COALESCE(p.EmployeeId, l.EmployeeId) AS EmployeeId,
+               p.DeviceId AS DeviceId,
+               p.DeviceSerial AS DeviceSerial,
+               p.DevicePin AS DevicePin,
+               p.PunchTimeUtc AS PunchTimeUtc,
+               p.PunchTimeLocal AS PunchTimeLocal,
+               p.VerifyMode AS VerifyMode,
+               p.PunchState AS PunchState,
+               p.WorkCode AS WorkCode,
+               p.Source AS Source,
+               p.IsManual AS IsManual,
+               p.DedupeKey AS DedupeKey,
+               p.ReceivedAtUtc AS ReceivedAtUtc,
+               p.Note AS Note
+          FROM Punches p
+          LEFT JOIN PunchEmployeeLinks l ON l.PunchId = CAST(p.Id AS TEXT)
+        """;
+
+    /// <summary>
+    /// Inserts raw scans, ignoring duplicates through the unique dedupe key. Returns inserted rows.
+    /// Punches are insert-only: EmployeeId is resolved once, here, from the PIN known at insert time.
+    /// </summary>
     public int InsertBatch(IReadOnlyCollection<Punch> punches)
     {
         if (punches.Count == 0)
@@ -23,7 +52,12 @@ public sealed class PunchRepository(IConnectionFactory factory) : RepositoryBase
                 INSERT OR IGNORE INTO Punches (EmployeeId, DeviceId, DeviceSerial, DevicePin, PunchTimeUtc,
                                                PunchTimeLocal, VerifyMode, PunchState, WorkCode, Source, IsManual,
                                                DedupeKey, ReceivedAtUtc, Note)
-                VALUES (@EmployeeId, @DeviceId, @DeviceSerial, @DevicePin, @PunchTimeUtc, @PunchTimeLocal,
+                VALUES (COALESCE(NULLIF(@EmployeeId, ''),
+                                 (SELECT e.Id FROM Employees e
+                                   WHERE e.DevicePin = @DevicePin
+                                   ORDER BY e.IsArchived, e.CreatedAtUtc
+                                   LIMIT 1)),
+                        @DeviceId, @DeviceSerial, @DevicePin, @PunchTimeUtc, @PunchTimeLocal,
                         @VerifyMode, @PunchState, @WorkCode, @Source, @IsManual, @DedupeKey, @ReceivedAtUtc, @Note);
                 """,
                 punch,
@@ -38,10 +72,10 @@ public sealed class PunchRepository(IConnectionFactory factory) : RepositoryBase
     {
         using var connection = Factory.Open();
         return connection.Query<Punch>(
-            """
-            SELECT * FROM Punches
-             WHERE PunchTimeLocal >= @fromLocalInclusive AND PunchTimeLocal < @toLocalExclusive
-             ORDER BY PunchTimeLocal;
+            $"""
+            {PunchProjection}
+             WHERE p.PunchTimeLocal >= @fromLocalInclusive AND p.PunchTimeLocal < @toLocalExclusive
+             ORDER BY p.PunchTimeLocal;
             """,
             new { fromLocalInclusive, toLocalExclusive }).ToList();
     }
@@ -50,10 +84,11 @@ public sealed class PunchRepository(IConnectionFactory factory) : RepositoryBase
     {
         using var connection = Factory.Open();
         return connection.Query<Punch>(
-            """
-            SELECT * FROM Punches
-             WHERE EmployeeId = @employeeId AND PunchTimeLocal >= @fromLocalInclusive AND PunchTimeLocal < @toLocalExclusive
-             ORDER BY PunchTimeLocal;
+            $"""
+            {PunchProjection}
+             WHERE COALESCE(p.EmployeeId, l.EmployeeId) = @employeeId
+               AND p.PunchTimeLocal >= @fromLocalInclusive AND p.PunchTimeLocal < @toLocalExclusive
+             ORDER BY p.PunchTimeLocal;
             """,
             new { employeeId, fromLocalInclusive, toLocalExclusive }).ToList();
     }
@@ -64,9 +99,12 @@ public sealed class PunchRepository(IConnectionFactory factory) : RepositoryBase
         using var connection = Factory.Open();
         var rows = connection.Query<PunchTimeRow>(
             """
-            SELECT EmployeeId, PunchTimeLocal FROM Punches
-             WHERE EmployeeId IS NOT NULL AND PunchTimeLocal >= @fromLocalInclusive AND PunchTimeLocal < @toLocalExclusive
-             ORDER BY PunchTimeLocal;
+            SELECT COALESCE(p.EmployeeId, l.EmployeeId) AS EmployeeId, p.PunchTimeLocal AS PunchTimeLocal
+              FROM Punches p
+              LEFT JOIN PunchEmployeeLinks l ON l.PunchId = CAST(p.Id AS TEXT)
+             WHERE COALESCE(p.EmployeeId, l.EmployeeId) IS NOT NULL
+               AND p.PunchTimeLocal >= @fromLocalInclusive AND p.PunchTimeLocal < @toLocalExclusive
+             ORDER BY p.PunchTimeLocal;
             """,
             new { fromLocalInclusive, toLocalExclusive });
 
@@ -105,20 +143,18 @@ public sealed class PunchRepository(IConnectionFactory factory) : RepositoryBase
             : null;
     }
 
-    /// <summary>Distinct PINs present in raw logs but not yet linked to an employee.</summary>
+    /// <summary>Distinct PINs present in raw logs that neither the punch nor a link resolves.</summary>
     public IReadOnlyList<string> GetUnresolvedPins()
     {
         using var connection = Factory.Open();
         return connection.Query<string>(
-            "SELECT DISTINCT DevicePin FROM Punches WHERE EmployeeId IS NULL ORDER BY DevicePin;").ToList();
-    }
-
-    public int LinkPunchesToEmployee(string devicePin, string employeeId)
-    {
-        using var connection = Factory.Open();
-        return connection.Execute(
-            "UPDATE Punches SET EmployeeId = @employeeId WHERE DevicePin = @devicePin AND (EmployeeId IS NULL OR EmployeeId <> @employeeId);",
-            new { devicePin, employeeId });
+            """
+            SELECT DISTINCT p.DevicePin
+              FROM Punches p
+             WHERE p.EmployeeId IS NULL
+               AND NOT EXISTS (SELECT 1 FROM PunchEmployeeLinks l WHERE l.PunchId = CAST(p.Id AS TEXT))
+             ORDER BY p.DevicePin;
+            """).ToList();
     }
 
     private sealed class PunchTimeRow

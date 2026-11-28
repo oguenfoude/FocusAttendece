@@ -13,7 +13,6 @@ public sealed class EmployeeService(
     DepartmentRepository departments,
     WorkRuleRepository workRules,
     DeviceRepository devices,
-    PunchRepository punches,
     AuditRepository audit,
     HardwareOperationLogRepository hardwareLogs,
     ZkHardwareService hardware)
@@ -86,11 +85,6 @@ public sealed class EmployeeService(
 
         var isNew = employees.Get(employee.Id) is null;
         employees.Upsert(employee);
-
-        if (employee.DevicePin is { } devicePin)
-        {
-            punches.LinkPunchesToEmployee(devicePin, employee.Id);
-        }
 
         audit.Add(Log(isNew ? "employee.created" : "employee.updated", actor, employee.Id, employee.Matricule));
         return OperationResult.Ok();
@@ -183,7 +177,6 @@ public sealed class EmployeeService(
                 }
 
                 employees.Upsert(existing);
-                punches.LinkPunchesToEmployee(user.UserId, existing.Id);
                 updated++;
                 continue;
             }
@@ -207,7 +200,6 @@ public sealed class EmployeeService(
             }
 
             employees.Upsert(employee);
-            punches.LinkPunchesToEmployee(user.UserId, employee.Id);
             created++;
         }
 
