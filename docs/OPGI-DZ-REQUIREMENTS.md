@@ -98,7 +98,7 @@ Firmware Ver 6.60 Sep 10 2019 · Users 4 · Fingers 2 · Faces 2 · Punches 22
 | Device discovery, snapshot, pull, clock sync | ✅ done |
 | AR/FR live switch, OPGI design | ✅ done |
 | SQLite, dedup, audit, backups | ✅ done |
-| CSV + HTML export buttons in GUI | ⏳ service ready, buttons not wired |
+| CSV + HTML export buttons in GUI | ✅ done |
 | Installers (Windows/Linux) + auto-update | ⏳ not yet |
 | Dark theme | ⏳ not yet |
 
