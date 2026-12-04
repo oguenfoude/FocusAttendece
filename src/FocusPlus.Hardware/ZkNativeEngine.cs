@@ -189,19 +189,70 @@ public sealed class ZkNativeEngine : IZkEngine
         };
     }
 
-    private static ZkMemorySizes ReadSizes(ZkProtocolClient client)
+    private static ZkMemorySizes ReadSizes(ZkProtocolClient client) =>
+        TryReadSizes(client, out var sizes) ? sizes : new ZkMemorySizes();
+
+    private static bool TryReadSizes(ZkProtocolClient client, out ZkMemorySizes sizes)
     {
         var (code, data) = client.Send(ZkCommand.GetFreeSizes, []);
-        return code is ZkCommand.AckOk or ZkCommand.AckData
-            ? ZkBufferParser.ParseSizes(data)
-            : new ZkMemorySizes();
+        if (code is ZkCommand.AckOk or ZkCommand.AckData)
+        {
+            sizes = ZkBufferParser.ParseSizes(data);
+            return true;
+        }
+
+        sizes = new ZkMemorySizes();
+        return false;
     }
 
     private static IReadOnlyList<DeviceUser> ReadUsersCore(ZkProtocolClient client)
     {
-        var sizes = ReadSizes(client);
-        var buffer = client.ReadBuffer(ZkCommand.UserTempRrq, ZkCommand.FctUser);
-        return ZkBufferParser.ParseUsers(buffer, sizes.Users);
+        var sizesAvailable = TryReadSizes(client, out var sizes);
+        var expected = sizes.Users;
+        var counts = new List<string>(2);
+        string? firstRefusal = null;
+
+        // CMD_USER_TEMP_RRQ/fct=5 is the canonical user read. Firmware Ver 6.60 on the
+        // UF100Plus-S answers it with an empty ACK_OK, so fall through to the documented
+        // CMD_DB_RRQ read (still fct=5, read-only) before reporting a hardware failure.
+        foreach (var command in new[] { ZkCommand.UserTempRrq, ZkCommand.DbRrq })
+        {
+            try
+            {
+                var buffer = client.ReadBuffer(command, ZkCommand.FctUser);
+                var users = ZkBufferParser.ParseUsers(buffer, expected);
+                counts.Add($"{command}: {users.Count}");
+
+                // Never accept a partial roster when GetFreeSizes gave a reliable count.
+                if (sizesAvailable ? users.Count == expected : users.Count > 0)
+                {
+                    return users;
+                }
+            }
+            catch (ZkException ex) when (ex.Code is not null)
+            {
+                // Only a protocol refusal is about firmware support. Code-less failures are
+                // transport timeouts/dropouts and must reach Run<T> unchanged.
+                firstRefusal ??= ex.Message;
+                counts.Add($"{command}: refused ({ex.Message})");
+            }
+        }
+
+        if (sizesAvailable && expected <= 0)
+        {
+            // The terminal genuinely holds no users; an empty result is accurate.
+            return [];
+        }
+
+        var expectedText = sizesAvailable
+            ? $"{expected} users"
+            : "an unknown user count (GetFreeSizes unavailable)";
+        var detail = counts.Count == 0 ? "no read completed" : string.Join(", ", counts);
+        var cause = firstRefusal is null
+            ? "neither path returned the expected count"
+            : $"first refusal: {firstRefusal}";
+        throw new ZkException(
+            $"Reading user records is unsupported by firmware: expected {expectedText}, got {detail}; {cause}.");
     }
 
     private static bool PushUserCore(ZkProtocolClient client, DeviceUser user)

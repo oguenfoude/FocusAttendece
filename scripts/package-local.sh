@@ -15,7 +15,7 @@ set -euo pipefail
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 DIST="$ROOT/dist"
-VERSION="${VERSION:-1.1.0}"
+VERSION="${VERSION:-1.1.1}"
 
 DOTNET="${DOTNET:-$HOME/.dotnet/dotnet}"
 if [ ! -x "$DOTNET" ]; then

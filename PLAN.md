@@ -100,3 +100,26 @@ XDG_DATA_HOME=/tmp/opencode/gate-ui timeout 20s xvfb-run -a \
 - Legal figures are configuration defaults, not hard-coded law claims; OPGI must confirm its own collective rules.
 
 Keep this file current as phases complete.
+
+
+## v1.1.1 — live ZKTeco patch
+
+The live gate was executed against `192.168.100.201:4370` (UF100Plus-S, firmware 6.60,
+comm key 0). Authentication, identity and 24 stored records were real, but the v1.1.0
+read path silently returned 0 punches and refused the user list.
+
+- [x] Frame fix — `ZkProtocolClient.ReadBufferV2` accepts `CMD_DATA` payloads attached to
+      `CMD_PREPARE_BUFFER`; `ReadBufferLegacy` no longer prepends the 4-byte size hint.
+- [x] User read — `ZkNativeEngine.ReadUsersCore` falls back to `DbRrq/fct=5` and returns an
+      explicit `unsupported by firmware` failure instead of a silent empty success.
+- [x] Tests — `LiveProtocolRegressionTests` (9) covers both frame shapes and both user paths;
+      full suite 238/238 (9 new live-protocol regression tests).
+- [x] Live verification — all device records pulled (25 punches at final check) and 4/4 users;
+      snapshot unchanged before/after the read-only probe. The count moved 24 → 25 because of a
+      real punch made on the terminal during testing, not by the probe.
+- [x] Review hardening — partial `CMD_DATA` replies continue the buffer read instead of returning
+      a truncated success; transport/auth faults are no longer labelled firmware unsupported;
+      the legacy path always emits the `[size:4][records]` header; partial user rosters are
+      rejected rather than imported. `zk-probe --dump` still authenticates with comm key 0.
+- [x] GUI evidence — 16 screenshots in `docs/screenshots/` (9 AR/RTL, 5 FR/LTR, 2 Operator),
+      all 1440x900, non-blank and distinct.

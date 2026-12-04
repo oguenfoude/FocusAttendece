@@ -12,6 +12,9 @@ public sealed class ZkProtocolClient : IDisposable
 {
     private const int MaxChunk = 0xFFC0;
 
+    /// <summary>Four-byte marker some firmware appends after the legacy total size.</summary>
+    private const int LegacyPrepareDataSentinel = unchecked((int)0x0000FFF8);
+
     /// <summary>Upper bound accepted for a device-reported buffered-read size (64 MiB).</summary>
     internal const int MaxBufferSize = 64 * 1024 * 1024;
     private readonly ZkEndpoint _endpoint;
@@ -248,7 +251,65 @@ public sealed class ZkProtocolClient : IDisposable
         var (code, data) = Send(ZkCommand.PrepareBuffer, payload);
         if (code == ZkCommand.AckData)
         {
+            if (data.Length > MaxBufferSize)
+            {
+                throw new ZkException(
+                    $"Rejected buffered data reply of {data.Length} bytes from {_endpoint} (limit {MaxBufferSize} bytes).",
+                    code);
+            }
+
             return data;
+        }
+
+        if (code == ZkCommand.Data)
+        {
+            // Firmware Ver 6.60 (UF100Plus-S) answers CMD_PREPARE_BUFFER with CMD_DATA and
+            // the whole prepared buffer already attached (4-byte inner size + records).
+            // Validate the inner size before trusting it: a split buffer must be completed
+            // through CMD_READ_BUFFER instead of being returned truncated.
+            if (data.Length < 4)
+            {
+                throw new ZkException(
+                    $"Truncated buffered data frame from {_endpoint}: {data.Length} bytes.",
+                    ZkCommand.Data);
+            }
+
+            if (data.Length > MaxBufferSize)
+            {
+                throw new ZkException(
+                    $"Rejected buffered data frame of {data.Length} bytes from {_endpoint} (limit {MaxBufferSize} bytes).",
+                    ZkCommand.Data);
+            }
+
+            var inner = ZkPacket.ReadInt32(data, 0);
+            if (inner < 0 || inner > MaxBufferSize)
+            {
+                throw new ZkException(
+                    $"Rejected buffered read of {inner} bytes from {_endpoint} (limit {MaxBufferSize} bytes).",
+                    ZkCommand.Data);
+            }
+
+            var attached = data.Length - 4;
+            if (inner <= attached)
+            {
+                TryFreeData();
+                return data;
+            }
+
+            // Preserve the [size:4][records] shape the parser requires: keep the announced
+            // size header and the already attached records, then fetch only the remainder.
+            var partial = new byte[4 + inner];
+            data.AsSpan(0, data.Length).CopyTo(partial);
+            try
+            {
+                ReadChunks(attached, inner, partial, destinationOffset: 4);
+            }
+            finally
+            {
+                TryFreeData();
+            }
+
+            return partial;
         }
 
         if (code != ZkCommand.PrepareData)
@@ -275,10 +336,24 @@ public sealed class ZkProtocolClient : IDisposable
         }
 
         var result = new byte[size];
-        var offset = 0;
-        while (offset < size)
+        try
         {
-            var chunkSize = Math.Min(MaxChunk, size - offset);
+            ReadChunks(initialOffset: 0, size, result, destinationOffset: 0);
+        }
+        finally
+        {
+            TryFreeData();
+        }
+
+        return result;
+    }
+
+    private void ReadChunks(int initialOffset, int totalSize, byte[] destination, int destinationOffset)
+    {
+        var offset = initialOffset;
+        while (offset < totalSize)
+        {
+            var chunkSize = Math.Min(MaxChunk, totalSize - offset);
             var request = new byte[8];
             ZkPacket.WriteInt32(request, 0, offset);
             ZkPacket.WriteInt32(request, 4, chunkSize);
@@ -289,7 +364,7 @@ public sealed class ZkProtocolClient : IDisposable
             }
 
             var copy = Math.Min(chunkData.Length, chunkSize);
-            chunkData.AsSpan(0, copy).CopyTo(result.AsSpan(offset));
+            chunkData.AsSpan(0, copy).CopyTo(destination.AsSpan(destinationOffset + offset));
             // Advance by what the terminal actually delivered: a fixed stride would leave a
             // zero-filled tail that the attendance parser reads as real records.
             offset += copy;
@@ -300,9 +375,6 @@ public sealed class ZkProtocolClient : IDisposable
                     $"Short buffered chunk from {_endpoint}: requested {chunkSize} bytes at offset {offset - copy}, received {copy}.");
             }
         }
-
-        TryFreeData();
-        return result;
     }
 
     private byte[] ReadBufferLegacy(ushort command, int fct)
@@ -314,6 +386,13 @@ public sealed class ZkProtocolClient : IDisposable
         var (code, data) = Send(command, payload);
         if (code == ZkCommand.AckData)
         {
+            if (data.Length > MaxBufferSize)
+            {
+                throw new ZkException(
+                    $"Rejected legacy data reply of {data.Length} bytes from {_endpoint} (limit {MaxBufferSize} bytes).",
+                    code);
+            }
+
             return data;
         }
 
@@ -322,42 +401,77 @@ public sealed class ZkProtocolClient : IDisposable
             throw new ZkException($"Legacy read refused (0x{code:X4}).", code);
         }
 
-        var size = data.Length >= 4 ? ZkPacket.ReadInt32(data, 0) : 0;
-        if (size < 0 || size > MaxBufferSize)
+        // The legacy header announces the total number of bytes that will arrive in
+        // CMD_DATA frames, including each frame's leading 4-byte chunk-size word.
+        var total = data.Length >= 4 ? ZkPacket.ReadInt32(data, 0) : 0;
+        if (total < 0 || total > MaxBufferSize)
         {
-            throw new ZkException($"Rejected legacy buffered read of {size} bytes from {_endpoint} (limit {MaxBufferSize} bytes).");
+            throw new ZkException($"Rejected legacy buffered read of {total} bytes from {_endpoint} (limit {MaxBufferSize} bytes).");
         }
 
-        using var stream = new MemoryStream(size > 0 ? size : 4096);
+        using var records = new MemoryStream(total > 0 ? total : 4096);
+
+        // Some firmware appends the first records after the 4-byte total size; this
+        // firmware (UF100Plus-S 6.60) appends the 4-byte 0x0000FFF8 sentinel instead and
+        // delivers every record in CMD_DATA frames. Never copy that bare hint into the
+        // payload stream: doing so shifted the buffer by 4 bytes and made the record
+        // size inference fail (964 + sentinel = 968, 968 % 40 = 8).
         if (data.Length > 4)
         {
-            stream.Write(data.AsSpan(4));
+            var inlineStart = data.Length >= 8 && ZkPacket.ReadInt32(data, 4) == LegacyPrepareDataSentinel
+                ? 8
+                : 4;
+            if (data.Length > inlineStart)
+            {
+                records.Write(data.AsSpan(inlineStart));
+            }
         }
 
-        while (stream.Length < size)
+        var consumed = 0;
+        try
         {
-            var raw = _udp ? ReceiveUdp() : ReceiveTcp();
-            if (raw.Length < 8)
+            while (consumed < total)
             {
-                break;
-            }
+                var raw = _udp ? ReceiveUdp() : ReceiveTcp();
+                if (raw.Length < 8)
+                {
+                    break;
+                }
 
-            var packetCode = ZkPacket.ReadUInt16(raw, 0);
-            if (packetCode == ZkCommand.Data)
-            {
-                stream.Write(raw.AsSpan(8));
-            }
-            else if (packetCode == ZkCommand.AckOk)
-            {
-                break;
-            }
-            else
-            {
-                throw new ZkException($"Unexpected legacy packet 0x{packetCode:X4}.", packetCode);
+                var packetCode = ZkPacket.ReadUInt16(raw, 0);
+                if (packetCode == ZkCommand.Data)
+                {
+                    var body = raw.AsSpan(8);
+                    if (body.Length < 4)
+                    {
+                        throw new ZkException($"Truncated legacy data body from {_endpoint}: {body.Length} bytes.");
+                    }
+
+                    // Strip the chunk-size word so only record bytes reach the payload.
+                    records.Write(body[4..]);
+                    consumed += body.Length;
+                }
+                else if (packetCode == ZkCommand.AckOk)
+                {
+                    break;
+                }
+                else
+                {
+                    throw new ZkException($"Unexpected legacy packet 0x{packetCode:X4}.", packetCode);
+                }
             }
         }
+        finally
+        {
+            TryFreeData();
+        }
 
-        return stream.ToArray();
+        // Always emit the parser contract [size:4][records], never bare record bytes.
+        var recordBytes = records.ToArray();
+        var result = new byte[4 + recordBytes.Length];
+        ZkPacket.WriteInt32(result, 0, recordBytes.Length);
+        recordBytes.CopyTo(result, 4);
+        return result;
     }
 
     public void TryFreeData()

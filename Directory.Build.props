@@ -11,7 +11,7 @@
     <Company>OPGI M'Sila</Company>
     <Product>Focus Attendance</Product>
     <Copyright>OPGI M'Sila</Copyright>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <SatelliteResourceLanguages>en;fr;ar</SatelliteResourceLanguages>
     <!-- Quality gate: the build must stay warning-free. -->
     <WarningsAsErrors>nullable</WarningsAsErrors>

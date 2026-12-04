@@ -14,9 +14,9 @@ Windows · Linux · macOS — one codebase, one clean design, no vendor DLLs.
 | Item | State |
 |---|---|
 | Solution `net10.0` (Domain, Data, Hardware, Application) | ✅ builds on Linux, 0 warnings |
-| Tests | ✅ **229 passed** |
+| Tests | ✅ **238 passed** |
 | Windows-only COM SDK / registry / DLLs | ✅ removed completely |
-| Live ZKTeco probe at `192.168.100.201` | ✅ correctly reports `CommKey required` |
+| Live ZKTeco probe at `192.168.100.201` | ✅ authenticated (comm key 0); all device punches (25 at final check) + 4 users pulled read-only on UF100Plus-S 6.60 |
 | Cross-platform data directory | ✅ Windows / macOS / Linux (XDG) |
 | Avalonia GUI | ✅ 9 workspaces (payroll, sites/consolidation, labour rules, ANPDP), AR/RTL + FR/LTR — starts cleanly on Linux/Xvfb |
 | Roles | ✅ SuperAdmin + Chef de service / رئيس مصلحة (Operator id), enforced (docs/ROLES.md) |
@@ -25,6 +25,7 @@ Windows · Linux · macOS — one codebase, one clean design, no vendor DLLs.
 
 - [Rebuild plan](docs/REBUILD-PLAN.md)
 - [Milestone 2 contract](docs/SPEC-MILESTONE-2.md) — multi-site `.fpcpkg`, legal validators, payroll, ANPDP
+- [GUI verification screenshots](docs/screenshots/README.md) — 16 real captures, AR/RTL, FR/LTR and Chef de service gating
 - [OPGI DZ requirements, status and where to update data](docs/OPGI-DZ-REQUIREMENTS.md)
 
 ---
