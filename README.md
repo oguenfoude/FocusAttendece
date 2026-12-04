@@ -48,9 +48,9 @@ Download the installers from the latest [GitHub Release](https://github.com/ogue
 Verify the downloads with `SHA256SUMS.txt` before installing.
 
 - Windows setup — `FocusPlus-windows-x64-setup.exe`: https://github.com/oguenfoude/FocusAttendece/releases/latest/download/FocusPlus-windows-x64-setup.exe — run the executable to install.
-- Windows portable — `FocusPlus-windows-x64.zip`: https://github.com/oguenfoude/FocusAttendece/releases/latest/download/FocusPlus-windows-x64.zip — unzip and run `FocusPlus.exe`.
+- Windows portable — `FocusPlus-windows-x64.zip`: https://github.com/oguenfoude/FocusAttendece/releases/latest/download/FocusPlus-windows-x64.zip — unzip and run `FocusPlus/FocusPlus.exe`.
 - Linux DEB — `FocusPlus-linux-x64.deb`: https://github.com/oguenfoude/FocusAttendece/releases/latest/download/FocusPlus-linux-x64.deb — `sudo dpkg -i FocusPlus-linux-x64.deb`.
-- Linux tarball — `FocusPlus-linux-x64.tar.gz`: https://github.com/oguenfoude/FocusAttendece/releases/latest/download/FocusPlus-linux-x64.tar.gz — `tar -xzf FocusPlus-linux-x64.tar.gz && ./FocusPlus`.
+- Linux tarball — `FocusPlus-linux-x64.tar.gz`: https://github.com/oguenfoude/FocusAttendece/releases/latest/download/FocusPlus-linux-x64.tar.gz — `tar -xzf FocusPlus-linux-x64.tar.gz && cd FocusPlus && ./FocusPlus`.
 - Checksums — `SHA256SUMS.txt`: https://github.com/oguenfoude/FocusAttendece/releases/latest/download/SHA256SUMS.txt — `sha256sum -c SHA256SUMS.txt`.
 
 ## Probe a ZKTeco terminal (no GUI needed)
