@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=FocusPlus
+GenericName=Attendance System
+Comment=Biometric attendance for OPGI M'Sila
+Exec=/opt/focusplus/FocusPlus
+TryExec=/opt/focusplus/FocusPlus
+Icon=focusplus
+Terminal=false
+Categories=Office;Utility;
+StartupNotify=true
+StartupWMClass=FocusPlus

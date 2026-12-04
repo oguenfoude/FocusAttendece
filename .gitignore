@@ -12,3 +12,4 @@ TestResults/
 *.log
 .DS_Store
 .devctx/
+dist/

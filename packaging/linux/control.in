@@ -1,0 +1,14 @@
+Package: focusplus
+Version: 1.0.0
+Section: utils
+Priority: optional
+Architecture: amd64
+Installed-Size: @INSTALLED_SIZE@
+Maintainer: OPGI M'Sila <dev@opgi-msila.dz>
+Homepage: https://github.com/oguenfoude/FocusAttendece
+Depends: libx11-6, libice6, libsm6, libfontconfig1, libxrandr2, libxi6, libgl1, libegl1, libxkbcommon0, libglib2.0-0, libicu | libicu72 | libicu74
+Description: Biometric attendance for OPGI M'Sila
+ FocusPlus reads ZKTeco attendance terminals over the native TCP/UDP 4370
+ protocol, stores records in SQLite and produces attendance reports.
+ It runs on Linux and Windows from a single codebase and requires no
+ vendor COM SDK or proprietary DLLs.
