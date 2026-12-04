@@ -108,10 +108,14 @@ public partial class LoginView : UserControl
 
     private void Set(string control, string key)
     {
-        var text = this.FindControl<TextBlock>(control);
-        if (text is not null)
+        switch (this.FindControl<Control>(control))
         {
-            text.Text = Lang.Get(key);
+            case TextBlock text:
+                text.Text = Lang.Get(key);
+                break;
+            case Button button:
+                button.Content = Lang.Get(key);
+                break;
         }
     }
 

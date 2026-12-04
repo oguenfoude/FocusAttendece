@@ -7,6 +7,17 @@ public sealed record OperationResult(bool Success, string? ErrorCode = null, str
     public static OperationResult Fail(string errorCode, string? detail = null) => new(false, errorCode, detail);
 }
 
+/// <summary>Result of an operation that produces a value on success.</summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage(
+    "Design",
+    "CA1000:Do not declare static members on generic types",
+    Justification = "Typed factory helpers mirror the non-generic OperationResult and keep call sites uniform.")]
+public sealed record OperationResult<T>(bool Success, T? Value, string? ErrorCode = null, string? Detail = null)
+{
+    public static OperationResult<T> Ok(T value) => new(true, value);
+    public static OperationResult<T> Fail(string errorCode, string? detail = null) => new(false, default, errorCode, detail);
+}
+
 public static class ErrorCodes
 {
     public const string Required = "error.required";
@@ -29,6 +40,12 @@ public static class ErrorCodes
     public const string InUse = "error.inUse";
     public const string InvalidRange = "error.invalidRange";
     public const string Forbidden = "error.forbidden";
+    public const string DuplicateMainSite = "error.duplicateMainSite";
+    public const string InvalidCountry = "error.invalidCountry";
+    public const string PackageInvalid = "error.packageInvalid";
+    public const string PackageWrongPassphrase = "error.packageWrongPassphrase";
+    public const string PackageAlreadyImported = "error.packageAlreadyImported";
+    public const string ValidationFailed = "error.validationFailed";
 }
 
 public enum UiSeverity

@@ -35,8 +35,19 @@ public partial class ShellView : UserControl
             this.FindControl<Button>("NavTerminals")!,
             this.FindControl<Button>("NavEmployees")!,
             this.FindControl<Button>("NavAttendance")!,
+            this.FindControl<Button>("NavPayroll")!,
+            this.FindControl<Button>("NavSites")!,
+            this.FindControl<Button>("NavLabour")!,
+            this.FindControl<Button>("NavCompliance")!,
             this.FindControl<Button>("NavSettings")!
         ];
+
+        // Admin-only surfaces: consolidation/legal configuration and the ANPDP register.
+        // Payroll stays visible for a Chef de service and is scoped to the local main site.
+        var adminOnly = App.Host.Access.IsSuperAdmin;
+        this.FindControl<Button>("NavSites")!.IsVisible = adminOnly;
+        this.FindControl<Button>("NavLabour")!.IsVisible = adminOnly;
+        this.FindControl<Button>("NavCompliance")!.IsVisible = adminOnly;
 
         _navKeys = new Dictionary<Button, string>
         {
@@ -44,7 +55,11 @@ public partial class ShellView : UserControl
             [_navButtons[1]] = "Terminals",
             [_navButtons[2]] = "Employees",
             [_navButtons[3]] = "Attendance",
-            [_navButtons[4]] = "Settings"
+            [_navButtons[4]] = "Payroll",
+            [_navButtons[5]] = "Sites",
+            [_navButtons[6]] = "LabourRules",
+            [_navButtons[7]] = "Compliance",
+            [_navButtons[8]] = "Settings"
         };
 
         _pages = new Dictionary<string, Func<Control>>
@@ -53,6 +68,10 @@ public partial class ShellView : UserControl
             ["terminals"] = () => new DevicesView(),
             ["employees"] = () => new EmployeesView(),
             ["attendance"] = () => new AttendanceView(),
+            ["payroll"] = () => new PayrollView(),
+            ["sites"] = () => new SitesView(),
+            ["labour"] = () => new LabourRulesView(),
+            ["compliance"] = () => new ComplianceView(),
             ["settings"] = () => new SettingsView()
         };
 
@@ -168,6 +187,10 @@ public partial class ShellView : UserControl
             "terminals" => "Terminals",
             "employees" => "Employees",
             "attendance" => "Attendance",
+            "payroll" => "Payroll",
+            "sites" => "Sites",
+            "labour" => "LabourRules",
+            "compliance" => "Compliance",
             "settings" => "Settings",
             _ => "Dashboard"
         });

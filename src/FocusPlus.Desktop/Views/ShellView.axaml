@@ -19,6 +19,10 @@
             <Button x:Name="NavTerminals" Classes="side-nav" Click="Nav_Click" Tag="terminals" />
             <Button x:Name="NavEmployees" Classes="side-nav" Click="Nav_Click" Tag="employees" />
             <Button x:Name="NavAttendance" Classes="side-nav" Click="Nav_Click" Tag="attendance" />
+            <Button x:Name="NavPayroll" Classes="side-nav" Click="Nav_Click" Tag="payroll" />
+            <Button x:Name="NavSites" Classes="side-nav" Click="Nav_Click" Tag="sites" />
+            <Button x:Name="NavLabour" Classes="side-nav" Click="Nav_Click" Tag="labour" />
+            <Button x:Name="NavCompliance" Classes="side-nav" Click="Nav_Click" Tag="compliance" />
             <Button x:Name="NavSettings" Classes="side-nav" Click="Nav_Click" Tag="settings" />
           </StackPanel>
         </ScrollViewer>

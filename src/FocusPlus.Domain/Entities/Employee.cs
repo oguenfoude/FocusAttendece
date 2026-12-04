@@ -8,6 +8,9 @@ public sealed class Employee : ArchivableEntity
     /// <summary>OPGI staff number (matricule). Unique.</summary>
     public string Matricule { get; set; } = string.Empty;
 
+    /// <summary>Previous matricule, set only when a consolidation import had to rename a colliding matricule.</summary>
+    public string? FormerMatricule { get; set; }
+
     /// <summary>Biometric identifier enrolled in the terminal (PIN).</summary>
     public string? DevicePin { get; set; }
 

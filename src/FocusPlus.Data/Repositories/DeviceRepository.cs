@@ -48,18 +48,19 @@ public sealed class DeviceRepository(IConnectionFactory factory) : RepositoryBas
         connection.Execute(
             """
             INSERT INTO Devices (Id, Name, IpAddress, Port, CommKey, SerialNumber, ModelName, FirmwareVersion,
-                                 MacAddress, Platform, DeviceClock, LastSeenUtc, LastSyncUtc, LastPullUtc,
-                                 UserCount, FingerCount, FaceCount, PunchCount, IsEnabled, Note, IsArchived,
-                                 ArchivedAtUtc, ArchiveReason, ArchivedBy, CreatedAtUtc, UpdatedAtUtc)
+                                 MacAddress, Platform, SiteId, IsImported, DeviceClock, LastSeenUtc, LastSyncUtc,
+                                 LastPullUtc, UserCount, FingerCount, FaceCount, PunchCount, IsEnabled, Note,
+                                 IsArchived, ArchivedAtUtc, ArchiveReason, ArchivedBy, CreatedAtUtc, UpdatedAtUtc)
             VALUES (@Id, @Name, @IpAddress, @Port, @CommKey, @SerialNumber, @ModelName, @FirmwareVersion,
-                    @MacAddress, @Platform, @DeviceClock, @LastSeenUtc, @LastSyncUtc, @LastPullUtc,
-                    @UserCount, @FingerCount, @FaceCount, @PunchCount, @IsEnabled, @Note, @IsArchived,
-                    @ArchivedAtUtc, @ArchiveReason, @ArchivedBy, @CreatedAtUtc, @UpdatedAtUtc)
+                    @MacAddress, @Platform, @SiteId, @IsImported, @DeviceClock, @LastSeenUtc, @LastSyncUtc,
+                    @LastPullUtc, @UserCount, @FingerCount, @FaceCount, @PunchCount, @IsEnabled, @Note,
+                    @IsArchived, @ArchivedAtUtc, @ArchiveReason, @ArchivedBy, @CreatedAtUtc, @UpdatedAtUtc)
             ON CONFLICT(Id) DO UPDATE SET
                 Name = excluded.Name, IpAddress = excluded.IpAddress, Port = excluded.Port,
                 CommKey = excluded.CommKey, SerialNumber = excluded.SerialNumber,
                 ModelName = excluded.ModelName, FirmwareVersion = excluded.FirmwareVersion,
                 MacAddress = excluded.MacAddress, Platform = excluded.Platform,
+                SiteId = excluded.SiteId, IsImported = excluded.IsImported,
                 DeviceClock = excluded.DeviceClock, LastSeenUtc = excluded.LastSeenUtc,
                 LastSyncUtc = excluded.LastSyncUtc, LastPullUtc = excluded.LastPullUtc,
                 UserCount = excluded.UserCount, FingerCount = excluded.FingerCount,

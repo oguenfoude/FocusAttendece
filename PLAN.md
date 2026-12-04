@@ -38,12 +38,54 @@ Status date: 2026-11-28 · Repo: `oguenfoude/FocusAttendece` · Branch: `main`
 - Role enforcement (`SuperAdmin`, `Operator`; see `docs/ROLES.md`).
 
 ## Remaining known gap / not implemented
-- `.fpcpkg` consolidation export/import — fully specified in `docs/SPEC.md`, not implemented.
-- ANPDP compliance screen — not implemented.
-- Algerian legal limit validators (40h week, 12h daily cap, overtime) — not implemented.
 - Auto-update — not implemented.
 - macOS packaging — not implemented.
 - GitHub Actions CI and GitHub Pages — blocked by an account billing lock (jobs refuse to start); not currently working.
+
+## Milestone 2 — v1.1.0 (built locally)
+
+Contract: `docs/SPEC-MILESTONE-2.md`. It supersedes the ZIP/NDJSON package sketch in
+`docs/SPEC.md` (banner added there).
+
+- [x] Frame — AC-M2-01..20 in `docs/SPEC-MILESTONE-2.md`.
+- [x] Spec — schema v4, `FPCPKG1` byte layout, merge matrix, legal rule table, payroll formulas.
+- [x] Design — four new workspaces; admin-only navigation hidden from the Chef de service;
+      payroll visible and locked to the local main site.
+- [x] Build — schema v4 + seed; transactional consolidation store; AES-256-GCM package service;
+      legal validators + compliance service; payroll engine; four pages and their view-models;
+      `AppHost` composition updated.
+- [x] Verify — clean Release build (0 warnings, 0 errors), **229 tests passed**, AR/FR 301/301 key
+      parity, headless startup clean, and an Xvfb shell probe mounting all nine pages for both
+      roles (admin nav hidden for Operator; operator payroll accessible).
+- [x] Review — QA adversarial checks A–G passed; two QA findings fixed (typed DB-failure
+      mapping in `PackageService.Import`, header-derived PBKDF2 iteration count) with a
+      regression test. Reviewer audit pending at the time of this update.
+
+### Exact verification commands
+
+```bash
+/home/focus/.dotnet/dotnet build FocusPlus.slnx -c Release
+/home/focus/.dotnet/dotnet test tests/FocusPlus.Tests/FocusPlus.Tests.csproj -c Release --no-build
+comm -3 <(grep -o 'x:Key="[^"]*"' src/FocusPlus.Desktop/Resources/Lang.ar.axaml | sort) \
+       <(grep -o 'x:Key="[^"]*"' src/FocusPlus.Desktop/Resources/Lang.fr.axaml | sort)
+XDG_DATA_HOME=/tmp/opencode/gate-ui timeout 20s xvfb-run -a \
+  /home/focus/.dotnet/dotnet src/FocusPlus.Desktop/bin/Release/net10.0/FocusPlus.dll
+```
+
+### Defects resolved in this milestone
+
+- Every login crashed at `DashboardView`: `FindControl<TextBlock>` throws on Button controls
+  in Avalonia 11.3. Seven views now resolve `Control` once and switch on its actual type.
+- Zero grace was wrongly rejected by the legal guard; only negative grace is invalid.
+- The single-main-site unique index permanently blocked a replacement after archiving the old
+  main site; it now excludes archived rows.
+- Branding edited `sites[0]` instead of the main site.
+- Payout of extra minutes and holiday premiums reconciled with `AttendanceCalculator`.
+- Reviewer fixes: dated consolidation exports now filter punches by local calendar date (same as
+  adjustments); the single-main-site demotion check excludes archived sites; `ComplianceService`
+  accepts stricter leave caps, names the invalid field and resolves the default rule target;
+  `PayrollViewModel` re-derives the Operator site scope at query time and guards `ViewAttendance`;
+  import verifies the file hash again between preview and commit.
 
 ## Decisions
 - No central server in v1 (user requirement: local SQLite on every PC). Consolidation via export/import packages.

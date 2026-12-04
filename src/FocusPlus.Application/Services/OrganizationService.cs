@@ -1,4 +1,5 @@
 using FocusPlus.Data.Repositories;
+using FocusPlus.Domain;
 using FocusPlus.Domain.Entities;
 
 namespace FocusPlus.Application.Services;
@@ -22,6 +23,12 @@ public sealed class OrganizationService(
             return OperationResult.Fail(ErrorCodes.Required);
         }
 
+        var countryCode = (site.CountryCode ?? string.Empty).Trim().ToUpperInvariant();
+        if (countryCode.Length != 2 || !countryCode.All(char.IsAsciiLetter))
+        {
+            return OperationResult.Fail(ErrorCodes.InvalidCountry, site.CountryCode);
+        }
+
         var existing = sites.GetAll(includeArchived: true)
             .FirstOrDefault(s => string.Equals(s.Code, site.Code.Trim(), StringComparison.OrdinalIgnoreCase) && s.Id != site.Id);
         if (existing is not null)
@@ -29,9 +36,16 @@ public sealed class OrganizationService(
             return OperationResult.Fail(ErrorCodes.DuplicateCode, site.Code);
         }
 
+        if (site.SiteType == SiteType.MainSite
+            && sites.GetAll().Any(s => s.Id != site.Id && s.SiteType == SiteType.MainSite))
+        {
+            return OperationResult.Fail(ErrorCodes.DuplicateMainSite, site.Code);
+        }
+
         site.Code = site.Code.Trim();
         site.NameAr = site.NameAr.Trim();
         site.NameFr = site.NameFr.Trim();
+        site.CountryCode = countryCode;
         sites.Upsert(site);
         audit.Add(Log("site.saved", actor, site.Id, site.Code));
         return OperationResult.Ok();

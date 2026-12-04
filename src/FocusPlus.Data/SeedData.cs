@@ -56,14 +56,40 @@ public static class SeedData
                 Code = "OPGI-MSL",
                 NameAr = "ديوان الترقية والتسيير العقاري — ولاية المسيلة",
                 NameFr = "Office de Promotion et de Gestion Immobilière — M'Sila",
-                Address = "شارع 5 جويلية، المسيلة — Rue du 5 Juillet, M'Sila"
+                Address = "شارع 5 جويلية، المسيلة — Rue du 5 Juillet, M'Sila",
+                CountryCode = "DZ",
+                City = "M'Sila",
+                WilayaCode = "28",
+                SiteType = SiteType.MainSite
             };
             InsertSite(connection, transaction, site);
         }
         else
         {
             site = connection.QueryFirst<Site>("SELECT * FROM Sites ORDER BY CreatedAtUtc LIMIT 1;", transaction: transaction);
+
+            // Idempotent on a fresh database where a site row exists before migration 004 could promote it.
+            var mainCount = connection.ExecuteScalar<int>(
+                "SELECT COUNT(*) FROM Sites WHERE SiteType = 0;",
+                transaction: transaction);
+            if (mainCount == 0)
+            {
+                connection.Execute(
+                    """
+                    UPDATE Sites
+                       SET SiteType = 0, City = COALESCE(City, 'M''Sila'), WilayaCode = COALESCE(WilayaCode, '28')
+                     WHERE Id = @id;
+                    """,
+                    new { id = site.Id },
+                    transaction);
+                site.SiteType = SiteType.MainSite;
+                site.City ??= "M'Sila";
+                site.WilayaCode ??= "28";
+            }
         }
+
+        SeedLegalProfile(connection, transaction);
+        SeedPublicHolidays(connection, transaction);
 
         var departmentCount = connection.ExecuteScalar<int>("SELECT COUNT(*) FROM Departments;", transaction: transaction);
         if (departmentCount == 0)
@@ -141,12 +167,79 @@ public static class SeedData
     {
         connection.Execute(
             """
-            INSERT INTO Sites (Id, Code, NameAr, NameFr, Address, IsArchived, ArchivedAtUtc, ArchiveReason,
-                               ArchivedBy, CreatedAtUtc)
-            VALUES (@Id, @Code, @NameAr, @NameFr, @Address, 0, NULL, NULL, NULL, @CreatedAtUtc);
+            INSERT INTO Sites (Id, Code, NameAr, NameFr, Address, CountryCode, City, WilayaCode, SiteType,
+                               ParentSiteId, IsArchived, ArchivedAtUtc, ArchiveReason, ArchivedBy, CreatedAtUtc)
+            VALUES (@Id, @Code, @NameAr, @NameFr, @Address, @CountryCode, @City, @WilayaCode, @SiteType,
+                    @ParentSiteId, 0, NULL, NULL, NULL, @CreatedAtUtc);
             """,
             site,
             transaction);
+    }
+
+    private static void SeedLegalProfile(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        connection.Execute(
+            """
+            INSERT INTO LegalProfiles (Id, CountryCode, WeeklyHoursLimit, DailyHoursLimit, OvertimeMinMultiplier,
+                                       NightMultiplier, HolidayMultiplier, RestDayMultiplier, CompensatoryRestRatio,
+                                       WeeklyRestDay, AnnualLeaveDaysPerMonth, MaxAnnualLeaveDays, OvertimeCapPercent,
+                                       MinRestBetweenShiftsHours, NightStartMin, NightEndMin, RawPunchRetentionMonths,
+                                       BiometricRetentionDaysAfterExit, AnpdpDeclarationRef, AnpdpDeclaredAtUtc,
+                                       DpoName, DpoContact, UpdatedAtUtc, UpdatedBy)
+            VALUES (@Id, @CountryCode, @WeeklyHoursLimit, @DailyHoursLimit, @OvertimeMinMultiplier,
+                    @NightMultiplier, @HolidayMultiplier, @RestDayMultiplier, @CompensatoryRestRatio,
+                    @WeeklyRestDay, @AnnualLeaveDaysPerMonth, @MaxAnnualLeaveDays, @OvertimeCapPercent,
+                    @MinRestBetweenShiftsHours, @NightStartMin, @NightEndMin, @RawPunchRetentionMonths,
+                    @BiometricRetentionDaysAfterExit, @AnpdpDeclarationRef, @AnpdpDeclaredAtUtc,
+                    @DpoName, @DpoContact, @UpdatedAtUtc, @UpdatedBy)
+            ON CONFLICT(Id) DO NOTHING;
+            """,
+            LegalProfile.CreateDefault(),
+            transaction);
+    }
+
+    private static void SeedPublicHolidays(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        var count = connection.ExecuteScalar<int>(
+            "SELECT COUNT(*) FROM PublicHolidays WHERE CountryCode = 'DZ';",
+            transaction: transaction);
+        if (count > 0)
+        {
+            return;
+        }
+
+        // Fixed civil holidays only. Religious holidays move every year and are entered by the administrator.
+        var holidays = new[]
+        {
+            Holiday(2026, 1, 1, "رأس السنة الميلادية", "Nouvel an"),
+            Holiday(2026, 1, 12, "يناير", "Yennayer"),
+            Holiday(2026, 5, 1, "عيد العمال", "Fête du travail"),
+            Holiday(2026, 7, 5, "عيد الاستقلال", "Fête de l'indépendance"),
+            Holiday(2026, 11, 1, "عيد الثورة", "Fête de la Révolution")
+        };
+
+        foreach (var holiday in holidays)
+        {
+            connection.Execute(
+                """
+                INSERT INTO PublicHolidays (Id, CountryCode, NameAr, NameFr, HolidayDate, IsRecurringYearly,
+                                            IsPaid, CreatedAtUtc)
+                VALUES (@Id, @CountryCode, @NameAr, @NameFr, @HolidayDate, @IsRecurringYearly, @IsPaid,
+                        @CreatedAtUtc);
+                """,
+                holiday,
+                transaction);
+        }
+
+        static PublicHoliday Holiday(int year, int month, int day, string nameAr, string nameFr) => new()
+        {
+            CountryCode = "DZ",
+            NameAr = nameAr,
+            NameFr = nameFr,
+            HolidayDate = new DateTime(year, month, day),
+            IsRecurringYearly = true,
+            IsPaid = true
+        };
     }
 
     private static void InsertDepartments(SqliteConnection connection, SqliteTransaction transaction, string siteId, string officialRuleId)

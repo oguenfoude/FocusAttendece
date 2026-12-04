@@ -109,18 +109,16 @@ public partial class DashboardView : UserControl
 
     private void Set(string control, string key)
     {
-        var text = this.FindControl<TextBlock>(control);
-        if (text is not null)
+        // FindControl<T> throws when the named control has another type, so resolve the
+        // control once and pattern-match instead of probing one type at a time.
+        switch (this.FindControl<Control>(control))
         {
-            text.Text = Lang.Get(key);
-        }
-        else
-        {
-            var button = this.FindControl<Button>(control);
-            if (button is not null)
-            {
+            case TextBlock text:
+                text.Text = Lang.Get(key);
+                break;
+            case Button button:
                 button.Content = Lang.Get(key);
-            }
+                break;
         }
     }
 

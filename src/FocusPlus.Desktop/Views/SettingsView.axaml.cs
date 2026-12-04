@@ -201,24 +201,18 @@ public partial class SettingsView : UserControl
 
     private void Set(string control, string key)
     {
-        var label = this.FindControl<TextBlock>(control);
-        if (label is not null)
+        // FindControl<T> throws on a type mismatch; resolve once and switch.
+        switch (this.FindControl<Control>(control))
         {
-            label.Text = Lang.Get(key);
-            return;
-        }
-
-        var button = this.FindControl<Button>(control);
-        if (button is not null)
-        {
-            button.Content = key is "العربية" or "Français" ? key : Lang.Get(key);
-            return;
-        }
-
-        var check = this.FindControl<CheckBox>(control);
-        if (check is not null)
-        {
-            check.Content = Lang.Get(key);
+            case TextBlock label:
+                label.Text = Lang.Get(key);
+                break;
+            case CheckBox check:
+                check.Content = Lang.Get(key);
+                break;
+            case Button button:
+                button.Content = key is "العربية" or "Français" ? key : Lang.Get(key);
+                break;
         }
     }
 

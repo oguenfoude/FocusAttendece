@@ -29,6 +29,13 @@ public enum WeekDays
     All = Administrative | Friday | Saturday
 }
 
+/// <summary>Site hierarchy: one main site (Siège / Direction Générale) and any number of branches.</summary>
+public enum SiteType
+{
+    MainSite = 0,
+    Branch = 1
+}
+
 public enum DeviceConnectivity
 {
     Unknown = 0,

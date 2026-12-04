@@ -225,24 +225,18 @@ public partial class DevicesView : UserControl
 
     private void Set(string control, string key)
     {
-        var text = this.FindControl<TextBlock>(control);
-        if (text is not null)
+        // FindControl<T> throws on a type mismatch; resolve once and switch.
+        switch (this.FindControl<Control>(control))
         {
-            text.Text = Lang.Get(key);
-            return;
-        }
-
-        var button = this.FindControl<Button>(control);
-        if (button is not null)
-        {
-            button.Content = Lang.Get(key);
-            return;
-        }
-
-        var box = this.FindControl<TextBox>(control);
-        if (box is not null)
-        {
-            box.Watermark = Lang.Get(key);
+            case TextBlock text:
+                text.Text = Lang.Get(key);
+                break;
+            case Button button:
+                button.Content = Lang.Get(key);
+                break;
+            case TextBox box:
+                box.Watermark = Lang.Get(key);
+                break;
         }
     }
 

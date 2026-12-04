@@ -30,13 +30,15 @@ public sealed class SiteRepository(IConnectionFactory factory) : RepositoryBase(
         using var connection = Factory.Open();
         connection.Execute(
             """
-            INSERT INTO Sites (Id, Code, NameAr, NameFr, Address, IsArchived, ArchivedAtUtc, ArchiveReason,
-                               ArchivedBy, CreatedAtUtc)
-            VALUES (@Id, @Code, @NameAr, @NameFr, @Address, @IsArchived, @ArchivedAtUtc, @ArchiveReason,
-                    @ArchivedBy, @CreatedAtUtc)
+            INSERT INTO Sites (Id, Code, NameAr, NameFr, Address, CountryCode, City, WilayaCode, SiteType,
+                               ParentSiteId, IsArchived, ArchivedAtUtc, ArchiveReason, ArchivedBy, CreatedAtUtc)
+            VALUES (@Id, @Code, @NameAr, @NameFr, @Address, @CountryCode, @City, @WilayaCode, @SiteType,
+                    @ParentSiteId, @IsArchived, @ArchivedAtUtc, @ArchiveReason, @ArchivedBy, @CreatedAtUtc)
             ON CONFLICT(Id) DO UPDATE SET
                 Code = excluded.Code, NameAr = excluded.NameAr, NameFr = excluded.NameFr,
-                Address = excluded.Address, IsArchived = excluded.IsArchived,
+                Address = excluded.Address, CountryCode = excluded.CountryCode, City = excluded.City,
+                WilayaCode = excluded.WilayaCode, SiteType = excluded.SiteType,
+                ParentSiteId = excluded.ParentSiteId, IsArchived = excluded.IsArchived,
                 ArchivedAtUtc = excluded.ArchivedAtUtc, ArchiveReason = excluded.ArchiveReason,
                 ArchivedBy = excluded.ArchivedBy;
             """,

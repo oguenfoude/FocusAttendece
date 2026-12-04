@@ -14,16 +14,17 @@ Windows · Linux · macOS — one codebase, one clean design, no vendor DLLs.
 | Item | State |
 |---|---|
 | Solution `net10.0` (Domain, Data, Hardware, Application) | ✅ builds on Linux, 0 warnings |
-| Tests | ✅ **167 passed** |
+| Tests | ✅ **229 passed** |
 | Windows-only COM SDK / registry / DLLs | ✅ removed completely |
 | Live ZKTeco probe at `192.168.100.201` | ✅ correctly reports `CommKey required` |
 | Cross-platform data directory | ✅ Windows / macOS / Linux (XDG) |
-| Avalonia GUI | ✅ 5 workspaces, AR/RTL + FR/LTR, OPGI design system — starts cleanly on Linux/Xvfb |
-| Roles | ✅ SuperAdmin + Operator, enforced (docs/ROLES.md) |
+| Avalonia GUI | ✅ 9 workspaces (payroll, sites/consolidation, labour rules, ANPDP), AR/RTL + FR/LTR — starts cleanly on Linux/Xvfb |
+| Roles | ✅ SuperAdmin + Chef de service / رئيس مصلحة (Operator id), enforced (docs/ROLES.md) |
 | Installers | ✅ published on GitHub Releases (see [Install](#install)) |
 | Auto-update | ⏳ not implemented |
 
 - [Rebuild plan](docs/REBUILD-PLAN.md)
+- [Milestone 2 contract](docs/SPEC-MILESTONE-2.md) — multi-site `.fpcpkg`, legal validators, payroll, ANPDP
 - [OPGI DZ requirements, status and where to update data](docs/OPGI-DZ-REQUIREMENTS.md)
 
 ---

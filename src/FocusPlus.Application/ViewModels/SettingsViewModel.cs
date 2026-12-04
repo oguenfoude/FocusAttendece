@@ -249,7 +249,7 @@ public sealed class SettingsViewModel : ObservableObject
     public string CurrentRoleText => _host.Session.User?.Role switch
     {
         UserRole.SuperAdmin => IsArabic ? "مدير النظام" : "Administrateur",
-        UserRole.Operator => IsArabic ? "مشرف الحضور" : "Superviseur présence",
+        UserRole.Operator => IsArabic ? "رئيس مصلحة" : "Chef de service",
         _ => "—"
     };
 
@@ -552,7 +552,9 @@ public sealed class SettingsViewModel : ObservableObject
             MonitorInterval = _host.Settings.GetMonitorIntervalSeconds();
 
             var sites = _host.Organization.GetSites(includeArchived: true);
-            var site = sites.Count > 0 ? sites[0] : null;
+            // Branding belongs to the institution, not to whichever row happens to sort first.
+            var site = sites.FirstOrDefault(s => s.SiteType == SiteType.MainSite)
+                       ?? (sites.Count > 0 ? sites[0] : null);
             BranchNameAr = site?.NameAr ?? string.Empty;
             BranchNameFr = site?.NameFr ?? string.Empty;
             BranchAddress = site?.Address ?? string.Empty;
@@ -684,7 +686,9 @@ public sealed class SettingsViewModel : ObservableObject
         try
         {
             var sites = _host.Organization.GetSites(includeArchived: true);
-            var site = sites.Count > 0 ? sites[0] : null;
+            // Branding belongs to the institution, not to whichever row happens to sort first.
+            var site = sites.FirstOrDefault(s => s.SiteType == SiteType.MainSite)
+                       ?? (sites.Count > 0 ? sites[0] : null);
             if (site is null)
             {
                 _ui.Notify(Labels.Error(ErrorCodes.NotFound, IsArabic), UiSeverity.Error);

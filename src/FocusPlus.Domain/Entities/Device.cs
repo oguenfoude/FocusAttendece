@@ -17,6 +17,12 @@ public sealed class Device : ArchivableEntity
     public string? MacAddress { get; set; }
     public string? Platform { get; set; }
 
+    /// <summary>Owning site. Null for terminals registered before multi-site metadata existed.</summary>
+    public string? SiteId { get; set; }
+
+    /// <summary>True when the row came from a .fpcpkg consolidation import and is never polled.</summary>
+    public bool IsImported { get; set; }
+
     public DateTime? DeviceClock { get; set; }
     public DateTime? LastSeenUtc { get; set; }
     public DateTime? LastSyncUtc { get; set; }

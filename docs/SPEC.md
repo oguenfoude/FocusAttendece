@@ -2,6 +2,14 @@
 
 Status: buildable specification. Date: 2026-11-28. Scope: existing .NET 10 solution `FocusPlus.slnx` (Domain, Data, Hardware, Application, Desktop, tools/zk-probe, tests). This document specifies changes; it does not implement them.
 
+> **Milestone 2 supersedes the consolidation design below.** AC-10, AC-11, section 3.3, the package
+> layout in 5.2 and the `ConsolidationPackages` table describe the original ZIP/NDJSON sketch. The
+> implemented contract is the single-file AES-256-GCM `FPCPKG1` container in
+> [`docs/SPEC-MILESTONE-2.md`](SPEC-MILESTONE-2.md): deterministic `packageId` = SHA-256 of the
+> plaintext, fresh salt/nonce per export (file bytes differ, idempotency is by packageId), ledger in
+> `SiteImports`, merge keys in section B of that document. Everything else in this file still applies.
+
+
 Terminology: **site PC** = one workstation running FocusPlus with its own SQLite file and LAN access to ZKTeco terminals. **HQ** = the consolidating workstation, also running FocusPlus with a local SQLite file. **Package** = deterministic `.fpcpkg` export/import file. **Punch** = immutable raw scan. **Adjustment** = audited HR correction (manual punch, mission, exit permit, leave).
 
 ---

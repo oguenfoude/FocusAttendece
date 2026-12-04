@@ -1,6 +1,7 @@
 using FocusPlus.Application.Security;
 using FocusPlus.Application.Services;
 using FocusPlus.Data;
+using FocusPlus.Data.Consolidation;
 using FocusPlus.Data.Repositories;
 using FocusPlus.Hardware;
 using Microsoft.Data.Sqlite;
@@ -25,6 +26,9 @@ public sealed class AppHost : IAsyncDisposable
 
         Sites = new SiteRepository(Db);
         Departments = new DepartmentRepository(Db);
+        LegalProfiles = new LegalProfileRepository(Db);
+        Holidays = new PublicHolidayRepository(Db);
+        SiteImports = new SiteImportRepository(Db);
         WorkRules = new WorkRuleRepository(Db);
         EmployeeRepo = new EmployeeRepository(Db);
         DeviceRepo = new DeviceRepository(Db);
@@ -41,7 +45,7 @@ public sealed class AppHost : IAsyncDisposable
 
         Auth = new AuthService(Users, Audit);
         Organization = new OrganizationService(Sites, Departments, Audit);
-        Shifts = new WorkRuleService(WorkRules, Audit);
+        Shifts = new WorkRuleService(WorkRules, Audit, LegalProfiles);
         EmployeeDirectory = new EmployeeService(EmployeeRepo, Departments, WorkRules, DeviceRepo, Audit, HardwareLogs, Hardware);
         Devices = new DeviceService(DeviceRepo, EmployeeRepo, PunchRepo, Audit, HardwareLogs, Hardware, Logger);
         Attendance = new AttendanceService(EmployeeRepo, Departments, WorkRules, PunchRepo, AdjustmentRepo, DeviceRepo, Audit);
@@ -49,6 +53,9 @@ public sealed class AppHost : IAsyncDisposable
         Settings = new SettingsService(Db, Backups, Preferences, Users, Auth, Audit);
         Monitor = new DeviceMonitorService(Devices, Logger);
         BackupScheduler = new BackupSchedulerService(Backups, Logger);
+        Consolidation = new ConsolidationStore(Db);
+        Packages = new PackageService(Consolidation);
+        Payroll = new PayrollService(this);
 
         // A restore replaces the live database file, so both background loops are suspended for
         // the swap and resumed afterwards (see the handlers below).
@@ -77,6 +84,12 @@ public sealed class AppHost : IAsyncDisposable
     public SiteRepository Sites { get; }
 
     public DepartmentRepository Departments { get; }
+
+    public LegalProfileRepository LegalProfiles { get; }
+
+    public PublicHolidayRepository Holidays { get; }
+
+    public SiteImportRepository SiteImports { get; }
 
     public WorkRuleRepository WorkRules { get; }
 
@@ -119,6 +132,15 @@ public sealed class AppHost : IAsyncDisposable
     public DeviceMonitorService Monitor { get; }
 
     public BackupSchedulerService BackupScheduler { get; }
+
+    /// <summary>Deterministic `.fpcpkg` export and transactional merge store.</summary>
+    public ConsolidationStore Consolidation { get; }
+
+    /// <summary>AES-256-GCM package container around <see cref="Consolidation"/>.</summary>
+    public PackageService Packages { get; }
+
+    /// <summary>Payroll priced from the verified attendance sheet.</summary>
+    public PayrollService Payroll { get; }
 
     public static string DefaultDataDirectory
     {

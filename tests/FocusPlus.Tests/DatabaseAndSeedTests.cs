@@ -207,14 +207,14 @@ public sealed class DatabaseAndSeedTests
     }
 
     [Fact]
-    public void FreshDatabase_IsAtSchemaVersion3()
+    public void FreshDatabase_IsAtSchemaVersion4()
     {
         using var temp = new TempDatabase();
         temp.Db.Initialize();
 
         using var connection = temp.Db.Open();
-        Assert.Equal(3, (int)connection.ExecuteScalar<long>("PRAGMA user_version;"));
-        Assert.Equal(3, Database.CurrentSchemaVersion);
+        Assert.Equal(4, (int)connection.ExecuteScalar<long>("PRAGMA user_version;"));
+        Assert.Equal(4, Database.CurrentSchemaVersion);
         Assert.Equal(1, connection.ExecuteScalar<long>(
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'PunchEmployeeLinks';"));
         Assert.Equal(2, connection.ExecuteScalar<long>(
@@ -281,7 +281,7 @@ public sealed class DatabaseAndSeedTests
         temp.Db.Initialize();
 
         using var upgraded = temp.Db.Open();
-        Assert.Equal(3, (int)upgraded.ExecuteScalar<long>("PRAGMA user_version;"));
+        Assert.Equal(4, (int)upgraded.ExecuteScalar<long>("PRAGMA user_version;"));
         Assert.Equal("legacy-emp", upgraded.ExecuteScalar<string>("SELECT EmployeeId FROM PunchEmployeeLinks;"));
         Assert.Equal(1, upgraded.ExecuteScalar<long>(
             "SELECT COUNT(*) FROM PunchEmployeeLinks WHERE PunchId = CAST((SELECT Id FROM Punches) AS TEXT);"));

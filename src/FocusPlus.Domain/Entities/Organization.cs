@@ -26,6 +26,21 @@ public sealed class Site : ArchivableEntity
     public string NameAr { get; set; } = string.Empty;
     public string NameFr { get; set; } = string.Empty;
     public string? Address { get; set; }
+
+    /// <summary>ISO 3166-1 alpha-2 country code.</summary>
+    public string CountryCode { get; set; } = "DZ";
+
+    public string? City { get; set; }
+
+    /// <summary>Algerian wilaya code (for example "28" for M'Sila).</summary>
+    public string? WilayaCode { get; set; }
+
+    public SiteType SiteType { get; set; } = SiteType.Branch;
+
+    /// <summary>Parent site when this branch belongs to another site.</summary>
+    public string? ParentSiteId { get; set; }
+
+    public bool IsMainSite => SiteType == SiteType.MainSite;
 }
 
 /// <summary>A direction, service, department or local unit of OPGI M'Sila.</summary>

@@ -5,7 +5,10 @@ using FocusPlus.Domain.Entities;
 namespace FocusPlus.Application.Services;
 
 /// <summary>Full CRUD over work shifts / attendance rules. Official times are editable at any moment.</summary>
-public sealed class WorkRuleService(WorkRuleRepository rules, AuditRepository audit)
+public sealed class WorkRuleService(
+    WorkRuleRepository rules,
+    AuditRepository audit,
+    LegalProfileRepository? legalProfiles = null)
 {
     public IReadOnlyList<WorkRule> GetRules(bool includeArchived = false) => rules.GetAll(includeArchived);
 
@@ -46,6 +49,16 @@ public sealed class WorkRuleService(WorkRuleRepository rules, AuditRepository au
             || rule.AntiBounceMinutes is < 0 or > 120)
         {
             return OperationResult.Fail(ErrorCodes.InvalidTime);
+        }
+
+        if (legalProfiles is not null)
+        {
+            var violation = LegalValidator.ValidateWorkRule(rule, legalProfiles.Get())
+                .FirstOrDefault(v => v.Severity == LegalSeverity.Error);
+            if (violation is not null)
+            {
+                return OperationResult.Fail(ErrorCodes.ValidationFailed, violation.MessageKey);
+            }
         }
 
         rule.Code = rule.Code.Trim();

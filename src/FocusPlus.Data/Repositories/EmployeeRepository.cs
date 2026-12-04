@@ -13,6 +13,10 @@ public sealed record EmployeeFilter
     public string? DeviceId { get; init; }
     public string? WorkRuleId { get; init; }
     public DayOfWeek? WorkDay { get; init; }
+    public string? SiteId { get; init; }
+    public SiteType? SiteType { get; init; }
+    public string? CountryCode { get; init; }
+    public string? City { get; init; }
     public bool IncludeArchived { get; init; }
     public bool OnlyArchived { get; init; }
 }
@@ -58,6 +62,39 @@ public sealed class EmployeeRepository(IConnectionFactory factory) : RepositoryB
             var mask = (int)day.ToFlag();
             sql.Append(" AND (ScheduledWorkDays & @mask) = @mask");
             parameters.Add("mask", mask);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.SiteId))
+        {
+            sql.Append(" AND SiteId = @siteId");
+            parameters.Add("siteId", filter.SiteId);
+        }
+
+        if (filter.SiteType is not null
+            || !string.IsNullOrWhiteSpace(filter.CountryCode)
+            || !string.IsNullOrWhiteSpace(filter.City))
+        {
+            sql.Append(" AND EXISTS (SELECT 1 FROM Sites s WHERE s.Id = Employees.SiteId");
+
+            if (filter.SiteType is { } siteType)
+            {
+                sql.Append(" AND s.SiteType = @siteTypeFilter");
+                parameters.Add("siteTypeFilter", (int)siteType);
+            }
+
+            if (!string.IsNullOrWhiteSpace(filter.CountryCode))
+            {
+                sql.Append(" AND s.CountryCode = @countryCodeFilter");
+                parameters.Add("countryCodeFilter", filter.CountryCode);
+            }
+
+            if (!string.IsNullOrWhiteSpace(filter.City))
+            {
+                sql.Append(" AND s.City = @cityFilter");
+                parameters.Add("cityFilter", filter.City);
+            }
+
+            sql.Append(')');
         }
 
         if (!string.IsNullOrWhiteSpace(filter.Search))
@@ -112,20 +149,21 @@ public sealed class EmployeeRepository(IConnectionFactory factory) : RepositoryB
         using var connection = Factory.Open();
         connection.Execute(
             """
-            INSERT INTO Employees (Id, Matricule, DevicePin, FullNameAr, FirstNameFr, LastNameFr, SiteId, DepartmentId,
-                                   JobTitleAr, JobTitleFr, Phone, BirthDate, HireDate, EndDate, WorkRuleId,
-                                   ScheduledWorkDays, BaseSalaryDzd, DailyRateDzd, HourlyRateDzd, OvertimeMultiplier,
-                                   PaymentAccount, PrimaryDeviceId, DevicePrivilege, CardNumber, DevicePassword,
-                                   FpCount, FaceCount, StatusNote, IsArchived, ArchivedAtUtc, ArchiveReason, ArchivedBy,
-                                   CreatedAtUtc, UpdatedAtUtc)
-            VALUES (@Id, @Matricule, @DevicePin, @FullNameAr, @FirstNameFr, @LastNameFr, @SiteId, @DepartmentId,
-                    @JobTitleAr, @JobTitleFr, @Phone, @BirthDate, @HireDate, @EndDate, @WorkRuleId,
-                    @ScheduledWorkDays, @BaseSalaryDzd, @DailyRateDzd, @HourlyRateDzd, @OvertimeMultiplier,
-                    @PaymentAccount, @PrimaryDeviceId, @DevicePrivilege, @CardNumber, @DevicePassword,
-                    @FpCount, @FaceCount, @StatusNote, @IsArchived, @ArchivedAtUtc, @ArchiveReason, @ArchivedBy,
-                    @CreatedAtUtc, @UpdatedAtUtc)
+            INSERT INTO Employees (Id, Matricule, FormerMatricule, DevicePin, FullNameAr, FirstNameFr, LastNameFr,
+                                   SiteId, DepartmentId, JobTitleAr, JobTitleFr, Phone, BirthDate, HireDate, EndDate,
+                                   WorkRuleId, ScheduledWorkDays, BaseSalaryDzd, DailyRateDzd, HourlyRateDzd,
+                                   OvertimeMultiplier, PaymentAccount, PrimaryDeviceId, DevicePrivilege, CardNumber,
+                                   DevicePassword, FpCount, FaceCount, StatusNote, IsArchived, ArchivedAtUtc,
+                                   ArchiveReason, ArchivedBy, CreatedAtUtc, UpdatedAtUtc)
+            VALUES (@Id, @Matricule, @FormerMatricule, @DevicePin, @FullNameAr, @FirstNameFr, @LastNameFr,
+                    @SiteId, @DepartmentId, @JobTitleAr, @JobTitleFr, @Phone, @BirthDate, @HireDate, @EndDate,
+                    @WorkRuleId, @ScheduledWorkDays, @BaseSalaryDzd, @DailyRateDzd, @HourlyRateDzd,
+                    @OvertimeMultiplier, @PaymentAccount, @PrimaryDeviceId, @DevicePrivilege, @CardNumber,
+                    @DevicePassword, @FpCount, @FaceCount, @StatusNote, @IsArchived, @ArchivedAtUtc,
+                    @ArchiveReason, @ArchivedBy, @CreatedAtUtc, @UpdatedAtUtc)
             ON CONFLICT(Id) DO UPDATE SET
-                Matricule = excluded.Matricule, DevicePin = excluded.DevicePin,
+                Matricule = excluded.Matricule, FormerMatricule = excluded.FormerMatricule,
+                DevicePin = excluded.DevicePin,
                 FullNameAr = excluded.FullNameAr, FirstNameFr = excluded.FirstNameFr,
                 LastNameFr = excluded.LastNameFr, SiteId = excluded.SiteId,
                 DepartmentId = excluded.DepartmentId, JobTitleAr = excluded.JobTitleAr,

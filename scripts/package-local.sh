@@ -15,7 +15,7 @@ set -euo pipefail
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 DIST="$ROOT/dist"
-VERSION="${VERSION:-1.0.0}"
+VERSION="${VERSION:-1.1.0}"
 
 DOTNET="${DOTNET:-$HOME/.dotnet/dotnet}"
 if [ ! -x "$DOTNET" ]; then
@@ -87,7 +87,10 @@ if ! curl -fL --retry 3 --connect-timeout 20 --max-time 300 \
 fi
 
 echo "==> Building Windows zip"
-( cd "$WIN_PUB" && zip -q -r -9 "$DIST/FocusPlus-windows-x64.zip" . )
+ZIP_STAGE="$WORK/zip"
+mkdir -p "$ZIP_STAGE/FocusPlus"
+cp -a "$WIN_PUB/." "$ZIP_STAGE/FocusPlus/"
+( cd "$ZIP_STAGE" && zip -q -r -9 "$DIST/FocusPlus-windows-x64.zip" FocusPlus )
 
 echo "==> Building NSIS installer"
 makensis -V2 \
@@ -140,11 +143,34 @@ dpkg-deb --build --root-owner-group "$DEB" "$DIST/FocusPlus-linux-x64.deb" >/dev
 
 echo "==> Building Linux tarball"
 TAR="$WORK/tar"
-mkdir -p "$TAR"
-cp -a "$LINUX_PUB/." "$TAR/"
-install -m 0755 "$ROOT/packaging/linux/install.sh" "$TAR/install.sh"
-install -m 0644 "$ROOT/packaging/icon/focusplus-256.png" "$TAR/focusplus.png"
-tar -czf "$DIST/FocusPlus-linux-x64.tar.gz" -C "$TAR" .
+mkdir -p "$TAR/FocusPlus"
+cp -a "$LINUX_PUB/." "$TAR/FocusPlus/"
+install -m 0755 "$ROOT/packaging/linux/install.sh" "$TAR/FocusPlus/install.sh"
+install -m 0644 "$ROOT/packaging/icon/focusplus-256.png" "$TAR/FocusPlus/focusplus.png"
+tar -czf "$DIST/FocusPlus-linux-x64.tar.gz" -C "$TAR" FocusPlus
+
+# ---------------------------------------------------------------------------
+# Layout assertion — both archives must expose a single FocusPlus/ root
+# ---------------------------------------------------------------------------
+echo "==> Verifying archive layout"
+ZIP_ROOT=$(unzip -Z1 "$DIST/FocusPlus-windows-x64.zip" | head -1 || true)
+case "$ZIP_ROOT" in
+  FocusPlus|FocusPlus/*) ;;
+  *)
+    echo "error: Windows zip root is not FocusPlus/: '$ZIP_ROOT'" >&2
+    exit 1
+    ;;
+esac
+TAR_ROOT=$(tar tzf "$DIST/FocusPlus-linux-x64.tar.gz" | head -1 || true)
+case "$TAR_ROOT" in
+  FocusPlus/) ;;
+  *)
+    echo "error: Linux tarball does not start with FocusPlus/: '$TAR_ROOT'" >&2
+    exit 1
+    ;;
+esac
+echo "    zip root: $ZIP_ROOT"
+echo "    tar root: $TAR_ROOT"
 
 # ---------------------------------------------------------------------------
 # Checksums

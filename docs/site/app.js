@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "1.0.0";
+  var APP_VERSION = "1.1.0";
   var STORAGE_KEY = "focusplus.site.language";
 
   var I18N = {
@@ -109,7 +109,7 @@
       reqOsTitle: "أنظمة التشغيل",
       reqOsWin: "Windows 10 أو 11، 64-بت",
       reqOsLinux: "Ubuntu 22.04+ أو Debian 12+، 64-بت (glibc)",
-      reqOsMac: "macOS غير مشمول في إصدار v1.0.0",
+      reqOsMac: "macOS غير مشمول في إصدار v1.1.0",
       reqHwTitle: "العتاد",
       reqHwRam: "ذاكرة 4 غيغابايت على الأقل",
       reqHwDisk: "500 ميغابايت مساحة حرة",
@@ -119,13 +119,13 @@
       reqDotnet: "لا حاجة لتثبيت .NET: الحزم مستقلة.",
       reqIcu: "على Linux، توفر الحزمة .deb متطلبات ICU وOpenSSL تلقائياً؛ مستخدمو الأرشيف يحتاجون الحزم النظامية المعتادة.",
       limitsKicker: "الشفافية",
-      limitsTitle: "قيود معروفة في v1.0.0",
+      limitsTitle: "قيود معروفة في v1.1.0",
       limitsIntro: "هذه العناصر غير منفّذة بعد. نذكرها بوضوح بدل الادعاء بها.",
       limitBadge: "قريباً",
       limit1Title: "تجميع الفروع: حزم .fpcpkg",
       limit1Body: "تصدير/استيراد حزم التجميع بين مواقع OPGI ومقر المديرية غير منفّذ بعد. المواصفات موجودة في docs/SPEC.md، والتنفيذ لاحق.",
       limit2Title: "التحديث التلقائي للمثبّتات",
-      limit2Body: "لا يوجد تحديث ذاتي في v1.0.0. لترقية نسخة، نزّل الحزمة الجديدة وثبّتها فوق القديمة؛ تبقى البيانات في مجلد المستخدم.",
+      limit2Body: "لا يوجد تحديث ذاتي في v1.1.0. لترقية نسخة، نزّل الحزمة الجديدة وثبّتها فوق القديمة؛ تبقى البيانات في مجلد المستخدم.",
       limit3Title: "شاشة الامتثال ANPDP",
       limit3Body: "تسجيل رقم تصريح ANPDP وحجب المعالجة البيومترية قبل التصريح غير منفّذ بعد. تُدار هذه الخطوة حالياً خارج التطبيق.",
       limit4Title: "مدققات الحدود القانونية الجزائرية",
@@ -244,7 +244,7 @@
       reqOsTitle: "Systèmes",
       reqOsWin: "Windows 10 ou 11, 64 bits",
       reqOsLinux: "Ubuntu 22.04+ ou Debian 12+, 64 bits (glibc)",
-      reqOsMac: "macOS n'est pas fourni dans la version v1.0.0",
+      reqOsMac: "macOS n'est pas fourni dans la version v1.1.0",
       reqHwTitle: "Matériel",
       reqHwRam: "4 Go de RAM minimum",
       reqHwDisk: "500 Mo d'espace libre",
@@ -254,13 +254,13 @@
       reqDotnet: "Aucune installation de .NET : les paquets sont autonomes.",
       reqIcu: "Sous Linux, le paquet .deb tire les dépendances ICU et OpenSSL ; les utilisateurs de l'archive ont besoin des paquets système habituels.",
       limitsKicker: "Transparence",
-      limitsTitle: "Limites connues de la v1.0.0",
+      limitsTitle: "Limites connues de la v1.1.0",
       limitsIntro: "Ces éléments ne sont pas encore implémentés. Nous les indiquons clairement plutôt que de les revendiquer.",
       limitBadge: "Bientôt",
       limit1Title: "Consolidation des branches : paquets .fpcpkg",
       limit1Body: "L'export/import des paquets de consolidation entre sites OPGI et le siège n'est pas encore implémenté. La spécification existe dans docs/SPEC.md ; l'implémentation viendra plus tard.",
       limit2Title: "Mise à jour automatique des installateurs",
-      limit2Body: "Aucune mise à jour automatique en v1.0.0. Pour mettre à niveau, téléchargez le nouveau paquet et installez-le par-dessus l'ancien ; les données restent dans le dossier utilisateur.",
+      limit2Body: "Aucune mise à jour automatique en v1.1.0. Pour mettre à niveau, téléchargez le nouveau paquet et installez-le par-dessus l'ancien ; les données restent dans le dossier utilisateur.",
       limit3Title: "Écran de conformité ANPDP",
       limit3Body: "L'enregistrement du récépissé ANPDP et le blocage du traitement biométrique avant déclaration ne sont pas encore implémentés. Cette étape est gérée hors application pour l'instant.",
       limit4Title: "Validateurs des limites légales algériennes",

@@ -122,10 +122,18 @@ public static class Labels
             ErrorCodes.InUse => arabic ? "لا يمكن الحذف: العنصر مستعمل من طرف موظفين أو مصالح." : "Suppression impossible : élément utilisé par des employés ou services.",
             ErrorCodes.InvalidRange => arabic ? "المدى الزمني غير صالح." : "Plage de dates invalide.",
             ErrorCodes.Forbidden => arabic ? "غير مسموح لهذا الحساب بتنفيذ هذه العملية." : "Action non autorisée pour ce compte.",
+            ErrorCodes.DuplicateMainSite => arabic ? "يوجد موقع رئيسي واحد فقط مسموح به." : "Un seul site principal est autorisé.",
+            ErrorCodes.InvalidCountry => arabic ? "رمز الدولة غير صالح: يجب أن يتكون من حرفين." : "Code pays invalide : deux lettres attendues.",
+            ErrorCodes.PackageInvalid => arabic ? "حزمة الترحيل غير صالحة أو تالفة." : "Le paquet d'import est invalide ou corrompu.",
+            ErrorCodes.PackageWrongPassphrase => arabic ? "عبارة المرور الخاصة بالحزمة غير صحيحة." : "La phrase de passe du paquet est incorrecte.",
+            ErrorCodes.PackageAlreadyImported => arabic ? "تم استيراد هذه الحزمة مسبقاً." : "Ce paquet a déjà été importé.",
+            ErrorCodes.ValidationFailed => arabic ? "فشل التحقق من المعطيات." : "La validation des données a échoué.",
             _ => arabic ? "حدث خطأ غير متوقع." : "Une erreur inattendue est survenue."
         };
 
-        if (!string.IsNullOrWhiteSpace(detail) && code is not (ErrorCodes.Required or ErrorCodes.DeviceUnreachable or ErrorCodes.InvalidCredentials or ErrorCodes.Forbidden))
+        if (!string.IsNullOrWhiteSpace(detail) && code is not (ErrorCodes.Required or ErrorCodes.DeviceUnreachable
+            or ErrorCodes.InvalidCredentials or ErrorCodes.Forbidden or ErrorCodes.PackageInvalid
+            or ErrorCodes.PackageWrongPassphrase or ErrorCodes.PackageAlreadyImported or ErrorCodes.ValidationFailed))
         {
             return $"{prefix} — {message} ({detail})";
         }

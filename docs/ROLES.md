@@ -4,9 +4,9 @@ Two roles. No custom roles, no approval chain, no per-site roles in v1.
 
 | | SuperAdmin | Operator |
 |---|---|---|
-| Arabic | مدير النظام | مشرف الحضور |
-| French | Administrateur | Superviseur présence |
-| Who | IT / responsible person, one account per PC | Desk supervisor (chef de service) running daily attendance |
+| Arabic | مدير النظام | رئيس مصلحة |
+| French | Administrateur | Chef de service |
+| Who | IT / responsible person, one account per PC | Attendance desk head (`Chef de service`) running daily attendance |
 | Seed | `admin` (forced password change on first login) | created by a SuperAdmin only |
 
 An Operator is **not** a reduced SuperAdmin. It is the person who works the attendance desk every day. A SuperAdmin owns the installation and is called when something must be changed, restored or explained.
@@ -31,6 +31,8 @@ An Operator is **not** a reduced SuperAdmin. It is the person who works the atte
 | Branding | yes | no |
 
 Rule of thumb: **an Operator cannot destroy history, cannot change the rules, and cannot lock the system.** Everything an Operator does is reversible or audited; everything that changes calculation rules, terminals or the database file is SuperAdmin-only.
+
+Milestone-2 features add no new permissions and reuse the existing 21 permissions and the 10-permission Operator allow-list. Consolidation import/export uses `RestoreBackups` / `ManageBackups`; site metadata uses `ManageDepartments`; the legal profile and holidays use `ManageRules`; payroll uses `ViewAttendance`; payroll and compliance exports use `ExportData`. No permission was added or removed.
 
 ## Session behaviour
 

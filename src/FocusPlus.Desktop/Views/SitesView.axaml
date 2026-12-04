@@ -1,0 +1,329 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="FocusPlus.Desktop.Views.SitesView">
+  <UserControl.Styles>
+    <Style Selector="ListBoxItem">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+  </UserControl.Styles>
+  <Grid>
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="14">
+
+        <!-- Page header -->
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <StackPanel Spacing="3">
+            <TextBlock x:Name="PageTitleText" Classes="page-title" />
+            <TextBlock x:Name="PageSubtitleText" Classes="subtle" TextWrapping="Wrap" />
+          </StackPanel>
+          <Button x:Name="RefreshPageButton" Grid.Column="1" Classes="ghost"
+                  Command="{Binding RefreshCommand}" VerticalAlignment="Center" />
+        </Grid>
+
+        <!-- Recoverable load error -->
+        <Border Classes="card" IsVisible="{Binding HasLoadError}">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <TextBlock Text="{Binding LoadError}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <Button x:Name="RetryButton" Grid.Column="1" Classes="primary"
+                    Command="{Binding RefreshCommand}" VerticalAlignment="Center" />
+          </Grid>
+        </Border>
+
+        <!-- Sites -->
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel Spacing="2">
+                <TextBlock x:Name="SitesTitle" Classes="section-title" />
+                <TextBlock Text="{Binding Sites.Count}" Classes="subtle" />
+              </StackPanel>
+              <Button x:Name="AddSiteButton" Grid.Column="1" Classes="primary"
+                      Command="{Binding NewSiteCommand}" VerticalAlignment="Center" />
+            </Grid>
+
+            <Grid ColumnDefinitions="*,1.6*,*,1.4*,1.6*,Auto" ColumnSpacing="10">
+              <TextBlock x:Name="CodeColumn" Classes="kpi-label" />
+              <TextBlock x:Name="NameColumn" Grid.Column="1" Classes="kpi-label" />
+              <TextBlock x:Name="TypeColumn" Grid.Column="2" Classes="kpi-label" />
+              <TextBlock x:Name="LocationColumn" Grid.Column="3" Classes="kpi-label" />
+              <TextBlock x:Name="AddressColumn" Grid.Column="4" Classes="kpi-label" />
+              <TextBlock Grid.Column="5" Classes="kpi-label" MinWidth="118" />
+            </Grid>
+
+            <ListBox ItemsSource="{Binding Sites}" Background="Transparent" BorderThickness="0"
+                     MaxHeight="320"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Border Padding="0,7" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+                    <Grid ColumnDefinitions="*,1.6*,*,1.4*,1.6*,Auto" ColumnSpacing="10">
+                      <TextBlock Text="{Binding Code}" Classes="technical" VerticalAlignment="Center"
+                                 TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center"
+                                 TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="2" Text="{Binding TypeText}" Classes="subtle"
+                                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="3" Text="{Binding Location}" Classes="subtle"
+                                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="4" Text="{Binding Address}" Classes="subtle"
+                                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6"
+                                  VerticalAlignment="Center">
+                        <Button Classes="ghost" Content="✎"
+                                Command="{Binding $parent[UserControl].DataContext.EditSiteCommand}"
+                                CommandParameter="{Binding}"
+                                AutomationProperties.Name="{Binding EditLabel}"
+                                ToolTip.Tip="{Binding EditLabel}" />
+                        <Button Classes="ghost" Content="✕"
+                                IsVisible="{Binding !IsArchived}"
+                                Command="{Binding $parent[UserControl].DataContext.ArchiveSiteCommand}"
+                                CommandParameter="{Binding}"
+                                AutomationProperties.Name="{Binding ArchiveLabel}"
+                                ToolTip.Tip="{Binding ArchiveLabel}" />
+                        <Button Classes="ghost" Content="↺"
+                                IsVisible="{Binding IsArchived}"
+                                Command="{Binding $parent[UserControl].DataContext.RestoreSiteCommand}"
+                                CommandParameter="{Binding}"
+                                AutomationProperties.Name="{Binding RestoreLabel}"
+                                ToolTip.Tip="{Binding RestoreLabel}" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+
+            <StackPanel IsVisible="{Binding IsEmpty}" Spacing="6" Margin="0,16">
+              <TextBlock x:Name="EmptySitesTitle" Classes="state-title" />
+              <TextBlock x:Name="EmptySitesHint" Classes="state-hint" />
+            </StackPanel>
+
+            <!-- Site editor -->
+            <Border Classes="soft" IsVisible="{Binding IsEditing}">
+              <StackPanel Spacing="10">
+                <TextBlock x:Name="SiteEditorTitle" Classes="section-title" />
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+                  <StackPanel Spacing="3">
+                    <TextBlock x:Name="SiteCodeLabel" Classes="kpi-label" />
+                    <TextBox x:Name="SiteCodeBox" Text="{Binding Code, Mode=TwoWay}" Classes="technical" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Spacing="3">
+                    <TextBlock x:Name="SiteNameArLabel" Classes="kpi-label" TextWrapping="Wrap" />
+                    <TextBox x:Name="SiteNameArBox" Text="{Binding NameAr, Mode=TwoWay}" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Spacing="3">
+                    <TextBlock x:Name="SiteNameFrLabel" Classes="kpi-label" TextWrapping="Wrap" />
+                    <TextBox x:Name="SiteNameFrBox" Text="{Binding NameFr, Mode=TwoWay}" Classes="technical" />
+                  </StackPanel>
+                </Grid>
+
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+                  <StackPanel Spacing="3">
+                    <TextBlock x:Name="CountryCodeLabel" Classes="kpi-label" />
+                    <TextBox x:Name="CountryCodeBox" Text="{Binding CountryCode, Mode=TwoWay}" Classes="technical" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Spacing="3">
+                    <TextBlock x:Name="CityLabel" Classes="kpi-label" />
+                    <TextBox x:Name="CityBox" Text="{Binding City, Mode=TwoWay}" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Spacing="3">
+                    <TextBlock x:Name="WilayaCodeLabel" Classes="kpi-label" />
+                    <TextBox x:Name="WilayaCodeBox" Text="{Binding WilayaCode, Mode=TwoWay}" Classes="technical" />
+                  </StackPanel>
+                </Grid>
+
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                  <StackPanel Spacing="3">
+                    <TextBlock x:Name="SiteTypeLabel" Classes="kpi-label" />
+                    <ComboBox x:Name="SiteTypeBox" HorizontalAlignment="Stretch"
+                              SelectedIndex="{Binding SelectedSiteTypeIndex, Mode=TwoWay}">
+                      <ComboBoxItem x:Name="SiteTypeMainItem" />
+                      <ComboBoxItem x:Name="SiteTypeBranchItem" />
+                    </ComboBox>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Spacing="3">
+                    <TextBlock x:Name="ParentSiteLabel" Classes="kpi-label" />
+                    <ComboBox x:Name="ParentSiteBox" ItemsSource="{Binding ParentSites}"
+                              SelectedValueBinding="{Binding Id}"
+                              SelectedValue="{Binding SelectedParentSiteId, Mode=TwoWay}"
+                              HorizontalAlignment="Stretch" />
+                  </StackPanel>
+                </Grid>
+
+                <StackPanel Spacing="3">
+                  <TextBlock x:Name="AddressLabel" Classes="kpi-label" />
+                  <TextBox x:Name="AddressBox" Text="{Binding Address, Mode=TwoWay}"
+                           AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button x:Name="SaveSiteButton" Classes="primary" Command="{Binding SaveSiteCommand}" />
+                  <Button x:Name="CancelSiteButton" Classes="ghost" Command="{Binding CancelSiteCommand}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- Export -->
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <StackPanel Spacing="2">
+              <TextBlock x:Name="ExportTitle" Classes="section-title" />
+              <TextBlock x:Name="ExportSubtitle" Classes="subtle" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+              <StackPanel Spacing="3">
+                <TextBlock x:Name="ExportSiteLabel" Classes="kpi-label" />
+                <ComboBox x:Name="ExportSiteBox" ItemsSource="{Binding ExportSites}"
+                          SelectedValueBinding="{Binding Id}"
+                          SelectedValue="{Binding SelectedExportSiteId, Mode=TwoWay}"
+                          HorizontalAlignment="Stretch" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="3">
+                <TextBlock x:Name="ExportFromLabel" Classes="kpi-label" />
+                <DatePicker x:Name="ExportFromPicker"
+                            SelectedDate="{Binding ExportFrom, Mode=TwoWay}"
+                            HorizontalAlignment="Stretch" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="3">
+                <TextBlock x:Name="ExportToLabel" Classes="kpi-label" />
+                <DatePicker x:Name="ExportToPicker"
+                            SelectedDate="{Binding ExportTo, Mode=TwoWay}"
+                            HorizontalAlignment="Stretch" />
+              </StackPanel>
+            </Grid>
+
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+              <StackPanel Spacing="3">
+                <TextBlock x:Name="ExportPassphraseLabel" Classes="kpi-label" />
+                <TextBox x:Name="ExportPassphraseBox" Text="{Binding ExportPassphrase, Mode=TwoWay}"
+                         PasswordChar="●" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="3">
+                <TextBlock x:Name="ExportConfirmLabel" Classes="kpi-label" />
+                <TextBox x:Name="ExportConfirmBox" Text="{Binding ExportPassphraseConfirm, Mode=TwoWay}"
+                         PasswordChar="●" />
+              </StackPanel>
+            </Grid>
+
+            <TextBlock x:Name="PassphraseHintText" Classes="subtle" TextWrapping="Wrap" />
+            <Button x:Name="ExportPackageButton" Classes="primary"
+                    Command="{Binding ExportPackageCommand}" HorizontalAlignment="Left" />
+          </StackPanel>
+        </Border>
+
+        <!-- Import -->
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <TextBlock x:Name="ImportTitle" Classes="section-title" VerticalAlignment="Center" />
+              <Button x:Name="ImportPackageButton" Grid.Column="1" Classes="primary"
+                      Click="ImportPackage_Click" IsEnabled="{Binding CanImportHere}" />
+            </Grid>
+
+            <StackPanel Spacing="3">
+              <TextBlock x:Name="ImportPassphraseLabel" Classes="kpi-label" />
+              <TextBox x:Name="ImportPassphraseBox" Text="{Binding ImportPassphrase, Mode=TwoWay}"
+                       PasswordChar="●" />
+            </StackPanel>
+
+            <Border Classes="soft" IsVisible="{Binding HasPreview}">
+              <StackPanel Spacing="8">
+                <TextBlock x:Name="PreviewTitle" Classes="section-title" />
+                <TextBlock Text="{Binding PreviewSummary}" Classes="subtle" TextWrapping="Wrap" />
+
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+                  <StackPanel Spacing="3">
+                    <TextBlock x:Name="PreviewSourceLabel" Classes="kpi-label" />
+                    <TextBlock Text="{Binding PreviewSource}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Spacing="3">
+                    <TextBlock x:Name="PreviewCreatedLabel" Classes="kpi-label" />
+                    <TextBlock Text="{Binding PreviewCreated}" Classes="technical" />
+                  </StackPanel>
+                </Grid>
+
+                <StackPanel Spacing="3">
+                  <TextBlock x:Name="PreviewPackageIdLabel" Classes="kpi-label" />
+                  <TextBlock Text="{Binding PreviewPackageId}" Classes="technical" TextWrapping="Wrap" />
+                </StackPanel>
+
+                <Border Height="1" Background="{DynamicResource LineBrush}" />
+                <TextBlock Text="{Binding PreviewCounts}" Classes="technical" TextWrapping="Wrap" />
+
+                <TextBlock x:Name="ConflictsLabel" Classes="kpi-label" />
+                <TextBlock Text="{Binding PreviewConflicts}" Classes="subtle" TextWrapping="Wrap" />
+
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button x:Name="CommitImportButton" Classes="primary"
+                          Command="{Binding CommitImportCommand}" />
+                  <Button x:Name="CancelImportButton" Classes="ghost"
+                          Command="{Binding CancelImportCommand}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- History -->
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <TextBlock x:Name="HistoryTitle" Classes="section-title" VerticalAlignment="Center" />
+              <Button x:Name="RefreshHistoryButton" Grid.Column="1" Classes="ghost"
+                      Command="{Binding RefreshHistoryCommand}" />
+            </Grid>
+
+            <Grid ColumnDefinitions="1.2*,1.6*,*,1.6*" ColumnSpacing="10">
+              <TextBlock x:Name="ImportedAtColumn" Classes="kpi-label" />
+              <TextBlock x:Name="SourceColumn" Grid.Column="1" Classes="kpi-label" />
+              <TextBlock x:Name="ImportedByColumn" Grid.Column="2" Classes="kpi-label" />
+              <TextBlock x:Name="PackageColumn" Grid.Column="3" Classes="kpi-label" />
+            </Grid>
+
+            <ListBox ItemsSource="{Binding History}" Background="Transparent" BorderThickness="0"
+                     MaxHeight="280"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Border Padding="0,7" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+                    <Grid ColumnDefinitions="1.2*,1.6*,*,1.6*" ColumnSpacing="10">
+                      <TextBlock Text="{Binding ImportedAtText}" Classes="technical"
+                                 VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="{Binding Source}" VerticalAlignment="Center"
+                                 TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="2" Text="{Binding ImportedBy}" Classes="subtle"
+                                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      <StackPanel Grid.Column="3" Spacing="2">
+                        <TextBlock Text="{Binding PackageShort}" Classes="technical"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding CountsText}" Classes="subtle"
+                                   TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+
+            <TextBlock x:Name="EmptyHistoryText" Classes="state-hint"
+                       IsVisible="{Binding !HasHistory}" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- Loading state: overlays the reserved layout, no shift on load -->
+    <Border x:Name="LoadingPanel" IsVisible="{Binding IsLoading}"
+            Background="{DynamicResource SurfaceBrush}">
+      <StackPanel Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <ProgressBar IsIndeterminate="True" Width="180" />
+        <TextBlock x:Name="LoadingText" Classes="state-hint" />
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>

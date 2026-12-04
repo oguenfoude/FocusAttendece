@@ -17,6 +17,10 @@ public sealed record AttendanceQuery
     public string? WorkRuleId { get; init; }
     public AttendanceStatus? Status { get; init; }
     public string? Search { get; init; }
+    public string? SiteId { get; init; }
+    public SiteType? SiteType { get; init; }
+    public string? CountryCode { get; init; }
+    public string? City { get; init; }
     public bool IncludeArchived { get; init; }
 }
 
@@ -90,6 +94,10 @@ public sealed class AttendanceService(
             DeviceId = query.DeviceId,
             WorkRuleId = query.WorkRuleId,
             Search = query.Search,
+            SiteId = query.SiteId,
+            SiteType = query.SiteType,
+            CountryCode = query.CountryCode,
+            City = query.City,
             IncludeArchived = query.IncludeArchived
         });
     }
