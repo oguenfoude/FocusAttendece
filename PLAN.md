@@ -59,7 +59,14 @@ Contract: `docs/SPEC-MILESTONE-2.md`. It supersedes the ZIP/NDJSON package sketc
       roles (admin nav hidden for Operator; operator payroll accessible).
 - [x] Review — QA adversarial checks A–G passed; two QA findings fixed (typed DB-failure
       mapping in `PackageService.Import`, header-derived PBKDF2 iteration count) with a
-      regression test. Reviewer audit pending at the time of this update.
+      regression test. Reviewer verdict `SHIP WITH FIXES`: export windows now use local
+      calendar dates, stricter leave caps are settable and name the invalid field, Operator
+      payroll scope is re-derived per query, the main-site demotion check ignores archived
+      rows, and imports re-verify the file hash between preview and commit. Focused
+      re-review passed all six fixes; its three residuals were closed.
+- [x] Deploy — packaged locally with `VERSION=1.1.0 bash scripts/package-local.sh`; archive
+      layout assertion added so the flat-archive regression cannot recur; all five release
+      assets uploaded to `v1.1.0` and re-downloaded with HTTP 200 and matching SHA-256.
 
 ### Exact verification commands
 
