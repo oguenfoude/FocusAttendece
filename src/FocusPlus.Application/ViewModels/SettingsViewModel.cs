@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using FocusPlus.Application.Mvvm;
+using FocusPlus.Application.Security;
 using FocusPlus.Application.Services;
 using FocusPlus.Data;
 using FocusPlus.Domain;
@@ -181,31 +182,76 @@ public sealed class SettingsViewModel : ObservableObject
         SelectArabicCommand = new RelayCommand(() => SetLanguage(true));
         SelectFrenchCommand = new RelayCommand(() => SetLanguage(false));
         ToggleThemeCommand = new RelayCommand(ToggleTheme);
-        BackupNowCommand = new AsyncRelayCommand(BackupNowAsync, () => !IsBusy);
-        RestoreBackupCommand = new AsyncRelayCommand(RestoreSelectedBackupAsync, () => !IsBusy && SelectedBackup is { CanRestore: true });
-        OpenBackupFolderCommand = new RelayCommand(() => OpenFolderRequested?.Invoke(_host.Db.BackupDirectory));
+        BackupNowCommand = new AsyncRelayCommand(
+            () => BackupNowAsync(),
+            () => !IsBusy && _host.Access.Can(Permission.ManageBackups));
+        RestoreBackupCommand = new AsyncRelayCommand(
+            () => RestoreSelectedBackupAsync(),
+            () => !IsBusy && SelectedBackup is { CanRestore: true } && _host.Access.Can(Permission.RestoreBackups));
+        OpenBackupFolderCommand = new RelayCommand(
+            () => OpenFolderRequested?.Invoke(_host.Db.BackupDirectory),
+            () => _host.Access.Can(Permission.ManageBackups));
 
-        NewRuleCommand = new RelayCommand(NewRule);
-        EditRuleCommand = new RelayCommand<WorkRuleRowVm>(EditRule);
-        SaveRuleCommand = new AsyncRelayCommand(SaveRuleAsync, () => !IsBusy && RuleEditor is not null);
+        NewRuleCommand = new RelayCommand(NewRule, () => _host.Access.Can(Permission.ManageRules));
+        EditRuleCommand = new RelayCommand<WorkRuleRowVm>(EditRule, _ => _host.Access.Can(Permission.ManageRules));
+        SaveRuleCommand = new AsyncRelayCommand(
+            SaveRuleAsync,
+            () => !IsBusy && RuleEditor is not null && _host.Access.Can(Permission.ManageRules));
         CloseRuleDrawerCommand = new RelayCommand(() => IsRuleDrawerOpen = false);
-        ArchiveRuleCommand = new AsyncRelayCommand<WorkRuleRowVm>(ArchiveRuleAsync, _ => !IsBusy);
-        RestoreRuleCommand = new AsyncRelayCommand<WorkRuleRowVm>(RestoreRuleAsync, _ => !IsBusy);
-        MakeDefaultRuleCommand = new AsyncRelayCommand<WorkRuleRowVm>(MakeDefaultRuleAsync, _ => !IsBusy);
+        ArchiveRuleCommand = new AsyncRelayCommand<WorkRuleRowVm>(
+            ArchiveRuleAsync,
+            _ => !IsBusy && _host.Access.Can(Permission.ManageRules));
+        RestoreRuleCommand = new AsyncRelayCommand<WorkRuleRowVm>(
+            RestoreRuleAsync,
+            _ => !IsBusy && _host.Access.Can(Permission.ManageRules));
+        MakeDefaultRuleCommand = new AsyncRelayCommand<WorkRuleRowVm>(
+            MakeDefaultRuleAsync,
+            _ => !IsBusy && _host.Access.Can(Permission.ManageRules));
 
-        NewDepartmentCommand = new RelayCommand(NewDepartment);
-        EditDepartmentCommand = new RelayCommand<DepartmentRowVm>(EditDepartment);
-        SaveDepartmentCommand = new AsyncRelayCommand(SaveDepartmentAsync, () => !IsBusy && DepartmentEditor is not null);
+        NewDepartmentCommand = new RelayCommand(NewDepartment, () => _host.Access.Can(Permission.ManageDepartments));
+        EditDepartmentCommand = new RelayCommand<DepartmentRowVm>(EditDepartment, _ => _host.Access.Can(Permission.ManageDepartments));
+        SaveDepartmentCommand = new AsyncRelayCommand(
+            SaveDepartmentAsync,
+            () => !IsBusy && DepartmentEditor is not null && _host.Access.Can(Permission.ManageDepartments));
         CloseDepartmentDrawerCommand = new RelayCommand(() => IsDepartmentDrawerOpen = false);
-        ArchiveDepartmentCommand = new AsyncRelayCommand<DepartmentRowVm>(ArchiveDepartmentAsync, _ => !IsBusy);
-        RestoreDepartmentCommand = new AsyncRelayCommand<DepartmentRowVm>(RestoreDepartmentAsync, _ => !IsBusy);
+        ArchiveDepartmentCommand = new AsyncRelayCommand<DepartmentRowVm>(
+            ArchiveDepartmentAsync,
+            _ => !IsBusy && _host.Access.Can(Permission.ManageDepartments));
+        RestoreDepartmentCommand = new AsyncRelayCommand<DepartmentRowVm>(
+            RestoreDepartmentAsync,
+            _ => !IsBusy && _host.Access.Can(Permission.ManageDepartments));
 
-        CreateOperatorCommand = new AsyncRelayCommand(CreateOperatorAsync, () => !IsBusy);
+        CreateOperatorCommand = new AsyncRelayCommand(
+            () => CreateOperatorAsync(),
+            () => !IsBusy && _host.Access.Can(Permission.ManageOperators));
         ChangePasswordCommand = new AsyncRelayCommand(ChangePasswordAsync, () => !IsBusy);
         SavePreferencesCommand = new AsyncRelayCommand(SavePreferencesAsync, () => !IsBusy);
-        SaveBrandingCommand = new AsyncRelayCommand(SaveBrandingAsync, () => !IsBusy);
-        SaveBackupPolicyCommand = new AsyncRelayCommand(SaveBackupPolicyAsync, () => !IsBusy);
+        SaveBrandingCommand = new AsyncRelayCommand(
+            SaveBrandingAsync,
+            () => !IsBusy && _host.Access.Can(Permission.ManageBranding));
+        SaveBackupPolicyCommand = new AsyncRelayCommand(
+            SaveBackupPolicyAsync,
+            () => !IsBusy && _host.Access.Can(Permission.ManageBackups));
+
+        RaiseAllCommandStates();
     }
+
+    /// <summary>Admin-only capability flags bound by the view so restricted cards never render.</summary>
+    public bool CanManageBackups => _host.Access.Can(Permission.ManageBackups);
+    public bool CanRestoreBackups => _host.Access.Can(Permission.RestoreBackups);
+    public bool CanManageRules => _host.Access.Can(Permission.ManageRules);
+    public bool CanManageDepartments => _host.Access.Can(Permission.ManageDepartments);
+    public bool CanManageOperators => _host.Access.Can(Permission.ManageOperators);
+    public bool CanManageBranding => _host.Access.Can(Permission.ManageBranding);
+
+    /// <summary>Signed-in operator's own role, always visible in Settings.</summary>
+    /// <remarks>Mirrors the <c>RoleSuperAdmin</c> / <c>RoleOperator</c> resources in Lang.ar/fr.</remarks>
+    public string CurrentRoleText => _host.Session.User?.Role switch
+    {
+        UserRole.SuperAdmin => IsArabic ? "مدير النظام" : "Administrateur",
+        UserRole.Operator => IsArabic ? "مشرف الحضور" : "Superviseur présence",
+        _ => "—"
+    };
 
     public string BrandCompany => _brandCompany;
 
@@ -312,15 +358,33 @@ public sealed class SettingsViewModel : ObservableObject
         {
             if (SetProperty(ref _isBusy, value))
             {
-                BackupNowCommand.RaiseCanExecuteChanged();
-                RestoreBackupCommand.RaiseCanExecuteChanged();
-                SaveRuleCommand.RaiseCanExecuteChanged();
-                SaveDepartmentCommand.RaiseCanExecuteChanged();
-                CreateOperatorCommand.RaiseCanExecuteChanged();
-                ChangePasswordCommand.RaiseCanExecuteChanged();
-                SaveBackupPolicyCommand.RaiseCanExecuteChanged();
+                RaiseAllCommandStates();
             }
         }
+    }
+
+    /// <summary>Re-evaluates every gated command so role/is-busy state is correct immediately.</summary>
+    private void RaiseAllCommandStates()
+    {
+        BackupNowCommand.RaiseCanExecuteChanged();
+        RestoreBackupCommand.RaiseCanExecuteChanged();
+        OpenBackupFolderCommand.RaiseCanExecuteChanged();
+        NewRuleCommand.RaiseCanExecuteChanged();
+        EditRuleCommand.RaiseCanExecuteChanged();
+        SaveRuleCommand.RaiseCanExecuteChanged();
+        ArchiveRuleCommand.RaiseCanExecuteChanged();
+        RestoreRuleCommand.RaiseCanExecuteChanged();
+        MakeDefaultRuleCommand.RaiseCanExecuteChanged();
+        NewDepartmentCommand.RaiseCanExecuteChanged();
+        EditDepartmentCommand.RaiseCanExecuteChanged();
+        SaveDepartmentCommand.RaiseCanExecuteChanged();
+        ArchiveDepartmentCommand.RaiseCanExecuteChanged();
+        RestoreDepartmentCommand.RaiseCanExecuteChanged();
+        CreateOperatorCommand.RaiseCanExecuteChanged();
+        ChangePasswordCommand.RaiseCanExecuteChanged();
+        SavePreferencesCommand.RaiseCanExecuteChanged();
+        SaveBrandingCommand.RaiseCanExecuteChanged();
+        SaveBackupPolicyCommand.RaiseCanExecuteChanged();
     }
 
     public string DbPath { get => _dbPath; private set => SetProperty(ref _dbPath, value); }
@@ -540,6 +604,13 @@ public sealed class SettingsViewModel : ObservableObject
 
     private async Task SaveBackupPolicyAsync()
     {
+        var denied = _host.Access.Ensure(Permission.ManageBackups);
+        if (!denied.Success)
+        {
+            NotifyForbidden(denied);
+            return;
+        }
+
         if (!TryParseDailyTime(BackupDailyTimeText, out var dailyTime))
         {
             _ui.Notify(
@@ -602,6 +673,13 @@ public sealed class SettingsViewModel : ObservableObject
 
     private async Task SaveBrandingAsync()
     {
+        var denied = _host.Access.Ensure(Permission.ManageBranding);
+        if (!denied.Success)
+        {
+            NotifyForbidden(denied);
+            return;
+        }
+
         IsBusy = true;
         try
         {
@@ -638,8 +716,15 @@ public sealed class SettingsViewModel : ObservableObject
         }
     }
 
-    private async Task BackupNowAsync()
+    public async Task<OperationResult> BackupNowAsync()
     {
+        var denied = _host.Access.Ensure(Permission.ManageBackups);
+        if (!denied.Success)
+        {
+            NotifyForbidden(denied);
+            return denied;
+        }
+
         IsBusy = true;
         try
         {
@@ -648,18 +733,20 @@ public sealed class SettingsViewModel : ObservableObject
             {
                 _host.Logger.Error($"Backup failed: {result.ErrorCode} {result.ErrorMessage}");
                 _ui.Notify(BackupErrorText(result.ErrorCode, IsArabic), UiSeverity.Error);
-                return;
+                return OperationResult.Fail(result.ErrorCode ?? "backup.failed", result.ErrorMessage);
             }
 
             _ui.Notify(
                 IsArabic ? $"تم إنشاء نسخة احتياطية: {result.FileName}" : $"Sauvegarde créée : {result.FileName}",
                 UiSeverity.Success);
             await RefreshAsync().ConfigureAwait(true);
+            return OperationResult.Ok();
         }
         catch (Exception ex)
         {
             _host.Logger.Error("Backup failed.", ex);
             _ui.Notify(Labels.Error(null, IsArabic), UiSeverity.Error);
+            return OperationResult.Fail("backup.failed");
         }
         finally
         {
@@ -668,11 +755,18 @@ public sealed class SettingsViewModel : ObservableObject
     }
 
     /// <summary>Restores the selected backup (the UI asks for confirmation first).</summary>
-    public async Task RestoreSelectedBackupAsync()
+    public async Task<OperationResult> RestoreSelectedBackupAsync()
     {
+        var denied = _host.Access.Ensure(Permission.RestoreBackups);
+        if (!denied.Success)
+        {
+            NotifyForbidden(denied);
+            return denied;
+        }
+
         if (SelectedBackup is null || !SelectedBackup.CanRestore)
         {
-            return;
+            return OperationResult.Fail(ErrorCodes.NotFound);
         }
 
         IsBusy = true;
@@ -684,7 +778,7 @@ public sealed class SettingsViewModel : ObservableObject
                 _host.Logger.Error($"Restore failed: {result.ErrorCode} {result.ErrorMessage}");
                 _ui.Notify(RestoreErrorText(result, IsArabic),
                     result.ErrorCode == "restore.rollback-completed" ? UiSeverity.Warning : UiSeverity.Error);
-                return;
+                return OperationResult.Fail(result.ErrorCode ?? "restore.failed", result.ErrorMessage);
             }
 
             var safetyName = Path.GetFileName(result.SafetyBackupPath ?? string.Empty);
@@ -695,11 +789,13 @@ public sealed class SettingsViewModel : ObservableObject
                 UiSeverity.Warning);
             await RefreshAsync().ConfigureAwait(true);
             DataChanged?.Invoke();
+            return OperationResult.Ok();
         }
         catch (Exception ex)
         {
             _host.Logger.Error("Restore failed.", ex);
             _ui.Notify(Labels.Error(null, IsArabic), UiSeverity.Error);
+            return OperationResult.Fail("restore.failed");
         }
         finally
         {
@@ -737,8 +833,28 @@ public sealed class SettingsViewModel : ObservableObject
         _ => arabic ? "تعذرت الاستعادة." : "La restauration a échoué."
     };
 
+    private bool Allowed(Permission permission)
+    {
+        var result = _host.Access.Ensure(permission);
+        if (result.Success)
+        {
+            return true;
+        }
+
+        NotifyForbidden(result);
+        return false;
+    }
+
+    private void NotifyForbidden(OperationResult result) =>
+        _ui.Notify(Labels.Error(result.ErrorCode, IsArabic), UiSeverity.Warning);
+
     private void NewRule()
     {
+        if (!Allowed(Permission.ManageRules))
+        {
+            return;
+        }
+
         RuleEditor = new WorkRuleEditor
         {
             Code = "SHIFT-",
@@ -752,6 +868,11 @@ public sealed class SettingsViewModel : ObservableObject
 
     private void EditRule(WorkRuleRowVm? row)
     {
+        if (!Allowed(Permission.ManageRules))
+        {
+            return;
+        }
+
         if (row is null)
         {
             return;
@@ -763,6 +884,11 @@ public sealed class SettingsViewModel : ObservableObject
 
     private async Task SaveRuleAsync()
     {
+        if (!Allowed(Permission.ManageRules))
+        {
+            return;
+        }
+
         if (RuleEditor is null)
         {
             return;
@@ -792,6 +918,11 @@ public sealed class SettingsViewModel : ObservableObject
 
     private async Task ArchiveRuleAsync(WorkRuleRowVm? row)
     {
+        if (!Allowed(Permission.ManageRules))
+        {
+            return;
+        }
+
         if (row is null)
         {
             return;
@@ -811,6 +942,11 @@ public sealed class SettingsViewModel : ObservableObject
 
     private async Task RestoreRuleAsync(WorkRuleRowVm? row)
     {
+        if (!Allowed(Permission.ManageRules))
+        {
+            return;
+        }
+
         if (row is null)
         {
             return;
@@ -824,6 +960,11 @@ public sealed class SettingsViewModel : ObservableObject
 
     private async Task MakeDefaultRuleAsync(WorkRuleRowVm? row)
     {
+        if (!Allowed(Permission.ManageRules))
+        {
+            return;
+        }
+
         if (row is null)
         {
             return;
@@ -837,6 +978,11 @@ public sealed class SettingsViewModel : ObservableObject
 
     private void NewDepartment()
     {
+        if (!Allowed(Permission.ManageDepartments))
+        {
+            return;
+        }
+
         DepartmentEditor = new DepartmentEditor
         {
             Code = string.Empty,
@@ -851,6 +997,11 @@ public sealed class SettingsViewModel : ObservableObject
 
     private void EditDepartment(DepartmentRowVm? row)
     {
+        if (!Allowed(Permission.ManageDepartments))
+        {
+            return;
+        }
+
         if (row is null)
         {
             return;
@@ -862,6 +1013,11 @@ public sealed class SettingsViewModel : ObservableObject
 
     private async Task SaveDepartmentAsync()
     {
+        if (!Allowed(Permission.ManageDepartments))
+        {
+            return;
+        }
+
         if (DepartmentEditor is null)
         {
             return;
@@ -890,6 +1046,11 @@ public sealed class SettingsViewModel : ObservableObject
 
     private async Task ArchiveDepartmentAsync(DepartmentRowVm? row)
     {
+        if (!Allowed(Permission.ManageDepartments))
+        {
+            return;
+        }
+
         if (row is null)
         {
             return;
@@ -909,6 +1070,11 @@ public sealed class SettingsViewModel : ObservableObject
 
     private async Task RestoreDepartmentAsync(DepartmentRowVm? row)
     {
+        if (!Allowed(Permission.ManageDepartments))
+        {
+            return;
+        }
+
         if (row is null)
         {
             return;
@@ -920,8 +1086,15 @@ public sealed class SettingsViewModel : ObservableObject
         DataChanged?.Invoke();
     }
 
-    private async Task CreateOperatorAsync()
+    public async Task<OperationResult> CreateOperatorAsync()
     {
+        var denied = _host.Access.Ensure(Permission.ManageOperators);
+        if (!denied.Success)
+        {
+            NotifyForbidden(denied);
+            return denied;
+        }
+
         IsBusy = true;
         try
         {
@@ -929,7 +1102,7 @@ public sealed class SettingsViewModel : ObservableObject
             if (!result.Success)
             {
                 _ui.Notify(Labels.Error(result.ErrorCode, IsArabic, result.Detail), UiSeverity.Error);
-                return;
+                return result;
             }
 
             _ui.Notify(IsArabic ? "تم إنشاء حساب المشغل." : "Compte opérateur créé.", UiSeverity.Success);
@@ -937,6 +1110,7 @@ public sealed class SettingsViewModel : ObservableObject
             OperatorDisplayName = string.Empty;
             OperatorPassword = string.Empty;
             await RefreshAsync().ConfigureAwait(true);
+            return OperationResult.Ok();
         }
         finally
         {

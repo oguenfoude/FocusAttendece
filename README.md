@@ -14,12 +14,14 @@ Windows · Linux · macOS — one codebase, one clean design, no vendor DLLs.
 | Item | State |
 |---|---|
 | Solution `net10.0` (Domain, Data, Hardware, Application) | ✅ builds on Linux, 0 warnings |
-| Tests | ✅ **159 passed** |
+| Tests | ✅ **167 passed** |
 | Windows-only COM SDK / registry / DLLs | ✅ removed completely |
 | Live ZKTeco probe at `192.168.100.201` | ✅ correctly reports `CommKey required` |
 | Cross-platform data directory | ✅ Windows / macOS / Linux (XDG) |
 | Avalonia GUI | ✅ 5 workspaces, AR/RTL + FR/LTR, OPGI design system — starts cleanly on Linux/Xvfb |
-| Installers + auto-update | ⏳ Phase 5 |
+| Roles | ✅ SuperAdmin + Operator, enforced (docs/ROLES.md) |
+| Installers | ✅ published on GitHub Releases (see [Install](#install)) |
+| Auto-update | ⏳ not implemented |
 
 - [Rebuild plan](docs/REBUILD-PLAN.md)
 - [OPGI DZ requirements, status and where to update data](docs/OPGI-DZ-REQUIREMENTS.md)
@@ -34,6 +36,22 @@ Requires **.NET 10 SDK**.
 dotnet build FocusPlus.slnx -c Release
 dotnet test tests/FocusPlus.Tests/FocusPlus.Tests.csproj -c Release --no-build
 ```
+
+An end-to-end flow test exercises login → forced password change → operator account → employee →
+device pull/dedupe → seven-day attendance calculation → manual completion punch → leave → CSV/HTML
+export → daily backup → audit trail. It caught two defects, now fixed: automatic lunch deduction was
+applied on non-scheduled days (rest-day work was under-credited), and CSV export emitted a UTF-8 BOM.
+
+## Install
+
+Download the installers from the latest [GitHub Release](https://github.com/oguenfoude/FocusAttendece/releases/latest).
+Verify the downloads with `SHA256SUMS.txt` before installing.
+
+- Windows setup — `FocusPlus-windows-x64-setup.exe`: https://github.com/oguenfoude/FocusAttendece/releases/latest/download/FocusPlus-windows-x64-setup.exe — run the executable to install.
+- Windows portable — `FocusPlus-windows-x64.zip`: https://github.com/oguenfoude/FocusAttendece/releases/latest/download/FocusPlus-windows-x64.zip — unzip and run `FocusPlus.exe`.
+- Linux DEB — `FocusPlus-linux-x64.deb`: https://github.com/oguenfoude/FocusAttendece/releases/latest/download/FocusPlus-linux-x64.deb — `sudo dpkg -i FocusPlus-linux-x64.deb`.
+- Linux tarball — `FocusPlus-linux-x64.tar.gz`: https://github.com/oguenfoude/FocusAttendece/releases/latest/download/FocusPlus-linux-x64.tar.gz — `tar -xzf FocusPlus-linux-x64.tar.gz && ./FocusPlus`.
+- Checksums — `SHA256SUMS.txt`: https://github.com/oguenfoude/FocusAttendece/releases/latest/download/SHA256SUMS.txt — `sha256sum -c SHA256SUMS.txt`.
 
 ## Probe a ZKTeco terminal (no GUI needed)
 
@@ -85,7 +103,7 @@ src/FocusPlus.Hardware      native TCP/UDP 4370 protocol, discovery, parsers
 src/FocusPlus.Application   services, view models, exports
 src/FocusPlus.Desktop       Avalonia 11 GUI, OPGI theme, AR/FR resources
 tools/zk-probe              cross-platform field diagnostics CLI
-tests/FocusPlus.Tests       159 xUnit tests
+tests/FocusPlus.Tests       167 xUnit tests
 ```
 
 ## Device access

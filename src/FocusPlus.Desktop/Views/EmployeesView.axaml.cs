@@ -215,6 +215,7 @@ public partial class EmployeesView : UserControl
         Set("NewButton", "NewEmployee");
         Set("RefreshButton", "Refresh");
         Set("ImportButton", "ImportFromDevice");
+        Set("ManageDepartmentsButton", "ManageDepartments");
         Set("ExportCsvButton", "ExportCsv");
         Set("ClearButton", "ClearFilters");
 

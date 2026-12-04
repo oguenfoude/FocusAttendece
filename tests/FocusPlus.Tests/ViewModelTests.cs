@@ -75,10 +75,11 @@ public sealed class ViewModelTests
         var employee = AddEmployee(host, "000821", "8021", "DRH");
 
         var today = DateTime.Today;
+        var workday = today.AddDays(-(((int)today.DayOfWeek + 7) % 7)); // Sunday of the displayed week, always scheduled
         host.PunchRepo.InsertBatch(
         [
-            MakePunch(employee, today.AddHours(8)),
-            MakePunch(employee, today.AddHours(16).AddMinutes(30))
+            MakePunch(employee, workday.AddHours(8)),
+            MakePunch(employee, workday.AddHours(16).AddMinutes(30))
         ]);
 
         var vm = new AttendanceViewModel(host, new NullMessenger());
@@ -86,7 +87,7 @@ public sealed class ViewModelTests
         vm.WeekCommand.Execute(null);
 
         Assert.Equal(7, vm.Rows.Count);
-        Assert.Contains(vm.Rows, r => r.Date == today && r.Model.Day.TotalNetMinutes == 450);
+        Assert.Contains(vm.Rows, r => r.Date == workday && r.Model.Day.TotalNetMinutes == 450);
         Assert.Contains(vm.Rows, r => r.TotalText == "07:30");
         Assert.True(vm.Employees.Count >= 2);
     }

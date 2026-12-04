@@ -180,7 +180,33 @@ public sealed class AttendanceCalculatorTests
         var result = Calculate(saturday, [At(saturday, 8, 0), At(saturday, 16, 30)], scheduled: false);
 
         Assert.Equal(AttendanceStatus.ExtraDay, result.Status);
-        Assert.Equal(450, result.ExtraWorkedMinutes);
+        Assert.Equal(510, result.ExtraWorkedMinutes);
+        Assert.Equal(0, result.RegularWorkedMinutes);
+        Assert.Equal(0, result.BreakMinutes);
+        Assert.DoesNotContain(AttendanceNote.LunchDeducted, result.Notes);
+    }
+
+    [Fact]
+    public void NonScheduledTwoScanDay_DeductsNoLunch_AndPaysAllAsExtra()
+    {
+        var result = Calculate(Friday, [At(Friday, 9, 0), At(Friday, 13, 0)], scheduled: false);
+
+        Assert.Equal(AttendanceStatus.ExtraDay, result.Status);
+        Assert.Equal(240, result.ExtraWorkedMinutes);
+        Assert.Equal(0, result.RegularWorkedMinutes);
+        Assert.Equal(0, result.BreakMinutes);
+        Assert.DoesNotContain(AttendanceNote.LunchDeducted, result.Notes);
+    }
+
+    [Fact]
+    public void ScheduledTwoScanDay_AcrossLunch_StillDeductsSixty()
+    {
+        var result = Calculate(Sunday, [At(Sunday, 9, 0), At(Sunday, 13, 0)]);
+
+        Assert.Equal(60, result.BreakMinutes);
+        Assert.Equal(180, result.RegularWorkedMinutes);
+        Assert.Equal(180, result.TotalNetMinutes);
+        Assert.Contains(AttendanceNote.LunchDeducted, result.Notes);
     }
 
     [Fact]

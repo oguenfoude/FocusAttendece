@@ -40,7 +40,11 @@
           <WrapPanel Orientation="Horizontal">
             <Button x:Name="NewButton" Classes="primary" Command="{Binding NewCommand}" Margin="0,0,8,8" />
             <Button x:Name="RefreshButton" Classes="ghost" Command="{Binding RefreshCommand}" Margin="0,0,8,8" />
-            <Button x:Name="ImportButton" Classes="ghost" Command="{Binding ImportFromDeviceCommand}" Margin="0,0,8,8" />
+            <Button x:Name="ImportButton" Classes="ghost" Command="{Binding ImportFromDeviceCommand}"
+                    IsVisible="{Binding CanImportDeviceUsers}" Margin="0,0,8,8" />
+            <Button x:Name="ManageDepartmentsButton" Classes="ghost"
+                    Command="{Binding ManageDepartmentsCommand}"
+                    IsVisible="{Binding CanManageDepartments}" Margin="0,0,8,8" />
             <Button x:Name="ExportCsvButton" Classes="ghost" Click="ExportCsv_Click"
                     Margin="0,0,8,8" IsEnabled="{Binding !IsBusy}" />
             <Button x:Name="ClearButton" Classes="ghost" Command="{Binding ClearFiltersCommand}" Margin="0,0,8,8" />
@@ -246,9 +250,11 @@
             <Button x:Name="SaveButton" Classes="primary" Command="{Binding SaveCommand}" Margin="0,8,8,0" />
             <Button x:Name="PushButton" Classes="ghost" Command="{Binding PushCommand}" Margin="0,8,8,0" />
             <Button x:Name="DeleteDeviceButton" Classes="ghost" Command="{Binding DeleteFromDeviceCommand}"
-                    Margin="0,8,8,0" />
-            <Button x:Name="ArchiveButton" Classes="ghost" Command="{Binding ArchiveCommand}" Margin="0,8,8,0" />
-            <Button x:Name="RestoreButton" Classes="ghost" Command="{Binding RestoreCommand}" Margin="0,8,8,0" />
+                    IsVisible="{Binding CanDeleteDeviceUser}" Margin="0,8,8,0" />
+            <Button x:Name="ArchiveButton" Classes="ghost" Command="{Binding ArchiveCommand}"
+                    IsVisible="{Binding CanArchiveEmployees}" Margin="0,8,8,0" />
+            <Button x:Name="RestoreButton" Classes="ghost" Command="{Binding RestoreCommand}"
+                    IsVisible="{Binding CanArchiveEmployees}" Margin="0,8,8,0" />
             <Button x:Name="CloseButton" Classes="ghost" Command="{Binding CloseDrawerCommand}" Margin="0,8,8,0" />
           </WrapPanel>
         </StackPanel>

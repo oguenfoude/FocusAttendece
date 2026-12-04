@@ -156,6 +156,7 @@ public partial class SettingsView : UserControl
     private void ApplyLanguage()
     {
         FlowDirection = App.Direction;
+        Set("RoleLabel", "Role");
         Set("GeneralTitle", "General");
         Set("CompanyLabel", "About");
         Set("ProductLabel", "About");

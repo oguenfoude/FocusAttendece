@@ -264,7 +264,7 @@ public sealed class AttendanceService(
             builder.AppendLine(string.Join(';', values.Select(Escape)));
         }
 
-        File.WriteAllText(path, builder.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        File.WriteAllText(path, builder.ToString(), new UTF8Encoding(false));
         return path;
     }
 

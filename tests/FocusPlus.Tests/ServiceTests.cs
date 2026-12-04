@@ -1,3 +1,4 @@
+using System.Text;
 using Dapper;
 using FocusPlus.Application;
 using FocusPlus.Application.Services;
@@ -482,6 +483,24 @@ public sealed class ServiceTests
         Assert.Contains("Matricule", csv);
         Assert.Contains("08:00", csv);
         Assert.Contains("16:30", csv);
+
+        var csvBytes = await File.ReadAllBytesAsync(csvPath);
+        Assert.False(
+            csvBytes.Length >= 3 && csvBytes[0] == 0xEF && csvBytes[1] == 0xBB && csvBytes[2] == 0xBF,
+            "CSV export must not start with a UTF-8 BOM.");
+        Assert.Equal((byte)'D', csvBytes[0]);
+
+        var csvArabicPath = Path.Combine(context.DataDirectory, "sheet-ar.csv");
+        host.Attendance.ExportCsv(sheet, csvArabicPath, arabic: true);
+        var csvArabicBytes = await File.ReadAllBytesAsync(csvArabicPath);
+        Assert.False(
+            csvArabicBytes.Length >= 3 && csvArabicBytes[0] == 0xEF && csvArabicBytes[1] == 0xBB && csvArabicBytes[2] == 0xBF,
+            "Arabic CSV export must not start with a UTF-8 BOM.");
+
+        var strictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+        var csvArabic = strictUtf8.GetString(csvArabicBytes);
+        Assert.Contains("التاريخ", csvArabic);
+        Assert.Contains("7001", csvArabic);
 
         var html = await File.ReadAllTextAsync(htmlPath);
         Assert.Contains("OPGI", html);

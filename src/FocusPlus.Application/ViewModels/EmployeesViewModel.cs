@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using FocusPlus.Application.Mvvm;
+using FocusPlus.Application.Security;
 using FocusPlus.Data.Repositories;
 using FocusPlus.Domain;
 using FocusPlus.Domain.Entities;
@@ -37,14 +38,28 @@ public sealed class EmployeesViewModel : ObservableObject
         EditCommand = new RelayCommand<EmployeeRowVm>(EditEmployee);
         CloseDrawerCommand = new RelayCommand(CloseDrawer);
         SaveCommand = new AsyncRelayCommand(SaveAsync, () => !IsBusy && Editing is not null);
-        ArchiveCommand = new AsyncRelayCommand(ArchiveAsync, () => !IsBusy && Editing is not null && !Editing.IsArchived);
-        RestoreCommand = new AsyncRelayCommand(RestoreAsync, () => !IsBusy && Editing is not null && Editing.IsArchived);
+        ArchiveCommand = new AsyncRelayCommand(
+            ArchiveAsync,
+            () => !IsBusy && Editing is not null && !Editing.IsArchived && _host.Access.Can(Permission.ArchiveEmployees));
+        RestoreCommand = new AsyncRelayCommand(
+            RestoreAsync,
+            () => !IsBusy && Editing is not null && Editing.IsArchived && _host.Access.Can(Permission.ArchiveEmployees));
         PushCommand = new AsyncRelayCommand(PushAsync, () => !IsBusy && Editing is not null);
-        DeleteFromDeviceCommand = new AsyncRelayCommand(DeleteFromDeviceAsync, () => !IsBusy && Editing is not null);
-        ImportFromDeviceCommand = new AsyncRelayCommand(ImportFromDeviceAsync, () => !IsBusy && Devices.Count > 0);
-        ManageDepartmentsCommand = new RelayCommand(() => NavigateRequested?.Invoke("settings"));
+        DeleteFromDeviceCommand = new AsyncRelayCommand(
+            DeleteFromDeviceAsync,
+            () => !IsBusy && Editing is not null && _host.Access.Can(Permission.DeleteDeviceUser));
+        ImportFromDeviceCommand = new AsyncRelayCommand(
+            ImportFromDeviceAsync,
+            () => !IsBusy && Devices.Count > 0 && _host.Access.Can(Permission.ImportDeviceUsers));
+        ManageDepartmentsCommand = new RelayCommand(OpenDepartments, () => _host.Access.Can(Permission.ManageDepartments));
         ClearFiltersCommand = new RelayCommand(ClearFilters);
     }
+
+    /// <summary>Admin-only capability flags bound by the view so restricted actions never render.</summary>
+    public bool CanArchiveEmployees => _host.Access.Can(Permission.ArchiveEmployees);
+    public bool CanDeleteDeviceUser => _host.Access.Can(Permission.DeleteDeviceUser);
+    public bool CanImportDeviceUsers => _host.Access.Can(Permission.ImportDeviceUsers);
+    public bool CanManageDepartments => _host.Access.Can(Permission.ManageDepartments);
 
     public ObservableCollection<EmployeeRowVm> Employees { get; } = [];
 
@@ -161,11 +176,8 @@ public sealed class EmployeesViewModel : ObservableObject
             if (SetProperty(ref _isBusy, value))
             {
                 SaveCommand.RaiseCanExecuteChanged();
-                ArchiveCommand.RaiseCanExecuteChanged();
-                RestoreCommand.RaiseCanExecuteChanged();
                 PushCommand.RaiseCanExecuteChanged();
-                DeleteFromDeviceCommand.RaiseCanExecuteChanged();
-                ImportFromDeviceCommand.RaiseCanExecuteChanged();
+                RaiseAccessCommands();
             }
         }
     }
@@ -184,8 +196,7 @@ public sealed class EmployeesViewModel : ObservableObject
             if (SetProperty(ref _isNew, value))
             {
                 OnPropertyChanged(nameof(CanEditMatricule));
-                ArchiveCommand.RaiseCanExecuteChanged();
-                RestoreCommand.RaiseCanExecuteChanged();
+                RaiseAccessCommands();
             }
         }
     }
@@ -201,10 +212,8 @@ public sealed class EmployeesViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(EditingName), nameof(EditingSubtitle));
                 SaveCommand.RaiseCanExecuteChanged();
-                ArchiveCommand.RaiseCanExecuteChanged();
-                RestoreCommand.RaiseCanExecuteChanged();
                 PushCommand.RaiseCanExecuteChanged();
-                DeleteFromDeviceCommand.RaiseCanExecuteChanged();
+                RaiseAccessCommands();
             }
         }
     }
@@ -473,6 +482,11 @@ public sealed class EmployeesViewModel : ObservableObject
 
     private async Task ArchiveAsync()
     {
+        if (!Allowed(Permission.ArchiveEmployees))
+        {
+            return;
+        }
+
         if (Editing is null)
         {
             return;
@@ -489,6 +503,11 @@ public sealed class EmployeesViewModel : ObservableObject
 
     private async Task RestoreAsync()
     {
+        if (!Allowed(Permission.ArchiveEmployees))
+        {
+            return;
+        }
+
         if (Editing is null)
         {
             return;
@@ -528,6 +547,11 @@ public sealed class EmployeesViewModel : ObservableObject
 
     private async Task DeleteFromDeviceAsync()
     {
+        if (!Allowed(Permission.DeleteDeviceUser))
+        {
+            return;
+        }
+
         if (Editing is null)
         {
             return;
@@ -551,6 +575,11 @@ public sealed class EmployeesViewModel : ObservableObject
 
     private async Task ImportFromDeviceAsync()
     {
+        if (!Allowed(Permission.ImportDeviceUsers))
+        {
+            return;
+        }
+
         var target = !string.IsNullOrWhiteSpace(SelectedDevice?.Id)
             ? SelectedDevice.Id
             : Devices.Skip(1).FirstOrDefault()?.Id;
@@ -584,9 +613,42 @@ public sealed class EmployeesViewModel : ObservableObject
         }
     }
 
-    private void ClearFilters()
+    private void OpenDepartments()
     {
-        Search = string.Empty;
+        if (!Allowed(Permission.ManageDepartments))
+        {
+            return;
+        }
+
+        NavigateRequested?.Invoke("settings");
+    }
+
+    private bool Allowed(Permission permission)
+    {
+        var result = _host.Access.Ensure(permission);
+        if (result.Success)
+        {
+            return true;
+        }
+
+        NotifyForbidden(result);
+        return false;
+    }
+
+    private void NotifyForbidden(OperationResult result) =>
+        _ui.Notify(Labels.Error(result.ErrorCode, IsArabic), UiSeverity.Warning);
+
+    private void RaiseAccessCommands()
+    {
+        ArchiveCommand.RaiseCanExecuteChanged();
+        RestoreCommand.RaiseCanExecuteChanged();
+        DeleteFromDeviceCommand.RaiseCanExecuteChanged();
+        ImportFromDeviceCommand.RaiseCanExecuteChanged();
+        ManageDepartmentsCommand.RaiseCanExecuteChanged();
+    }
+
+    private void ClearFilters()
+    {        Search = string.Empty;
         ShowArchived = false;
         SelectedDayIndex = 0;
         SelectedDepartment = Departments.FirstOrDefault();

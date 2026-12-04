@@ -87,9 +87,11 @@ public static class AttendanceCalculator
 
         var totalMinutes = (int)Math.Floor(intervals.Sum(i => (i.End - i.Start).TotalMinutes));
 
-        // Automatic lunch deduction: only when the day is a plain 2-scan crossing the lunch window.
+        // Automatic lunch deduction: only on a scheduled plain 2-scan day crossing the lunch window.
+        // A non-scheduled day has no scheduled break, so it is paid entirely as extra time.
         var lunchDeducted = 0;
-        if (rule.Mode == WorkMode.FixedShift
+        if (input.IsScheduledDay
+            && rule.Mode == WorkMode.FixedShift
             && rule.AutoDeductLunchBreak
             && rule.LunchDeductionMinutes > 0
             && slots.LunchOut is null

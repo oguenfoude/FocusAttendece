@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using FocusPlus.Application.Mvvm;
+using FocusPlus.Application.Security;
 using FocusPlus.Application.Services;
 using FocusPlus.Domain.Entities;
 using FocusPlus.Hardware;
@@ -86,28 +87,62 @@ public sealed class DevicesViewModel : ObservableObject
 
         RefreshCommand = new AsyncRelayCommand(RefreshAsync);
         ScanCommand = new AsyncRelayCommand(ScanAsync, () => !IsBusy);
-        AddByIpCommand = new RelayCommand(OpenNew);
+        AddByIpCommand = new RelayCommand(OpenNew, () => _host.Access.Can(Permission.ManageDevices));
         OpenDeviceCommand = new RelayCommand<DeviceCardVm>(vm => _ = OpenDeviceAsync(vm));
         CloseDrawerCommand = new RelayCommand(CloseDrawer);
-        SaveDeviceCommand = new AsyncRelayCommand(SaveDeviceAsync, () => !IsBusy);
-        ApplyNetworkCommand = new AsyncRelayCommand(ApplyNetworkAsync, () => !IsBusy && !IsNewDevice);
+        SaveDeviceCommand = new AsyncRelayCommand(
+            SaveDeviceAsync,
+            () => !IsBusy && _host.Access.Can(Permission.ManageDevices));
+        ApplyNetworkCommand = new AsyncRelayCommand(
+            ApplyNetworkAsync,
+            () => !IsBusy && !IsNewDevice && _host.Access.Can(Permission.ManageDeviceNetwork));
         PullSelectedCommand = new AsyncRelayCommand(PullSelectedAsync, () => !IsBusy && SelectedDevice is not null);
         SyncSelectedCommand = new AsyncRelayCommand(SyncSelectedAsync, () => !IsBusy && SelectedDevice is not null);
-        RebootCommand = new AsyncRelayCommand(RebootAsync, () => !IsBusy && SelectedDevice is not null);
-        PowerOffCommand = new AsyncRelayCommand(PowerOffAsync, () => !IsBusy && SelectedDevice is not null);
-        ClearAdminsCommand = new AsyncRelayCommand(ClearAdminsAsync, () => !IsBusy && SelectedDevice is not null);
-        BeepCommand = new AsyncRelayCommand(BeepAsync, () => !IsBusy && SelectedDevice is not null);
+        RebootCommand = new AsyncRelayCommand(
+            RebootAsync,
+            () => !IsBusy && SelectedDevice is not null && _host.Access.Can(Permission.ManageDeviceNetwork));
+        PowerOffCommand = new AsyncRelayCommand(
+            PowerOffAsync,
+            () => !IsBusy && SelectedDevice is not null && _host.Access.Can(Permission.ManageDeviceNetwork));
+        ClearAdminsCommand = new AsyncRelayCommand(
+            ClearAdminsAsync,
+            () => !IsBusy && SelectedDevice is not null && _host.Access.Can(Permission.ManageDeviceNetwork));
+        BeepCommand = new AsyncRelayCommand(
+            BeepAsync,
+            () => !IsBusy && SelectedDevice is not null && _host.Access.Can(Permission.ManageDeviceNetwork));
         ReadUsersCommand = new AsyncRelayCommand(ReadUsersAsync, () => !IsBusy && SelectedDevice is not null);
         DumpInfoCommand = new AsyncRelayCommand(DumpInfoAsync, () => !IsBusy && SelectedDevice is not null);
-        ImportAllUsersCommand = new AsyncRelayCommand(ImportAllUsersAsync, () => !IsBusy && SelectedDevice is not null);
-        ImportSelectedUserCommand = new AsyncRelayCommand(ImportSelectedUserAsync, () => !IsBusy && SelectedDeviceUser is not null);
-        AddDiscoveredCommand = new AsyncRelayCommand(AddDiscoveredAsync, () => !IsBusy && SelectedScanResult?.CanAdd == true);
+        ImportAllUsersCommand = new AsyncRelayCommand(
+            ImportAllUsersAsync,
+            () => !IsBusy && SelectedDevice is not null && _host.Access.Can(Permission.ImportDeviceUsers));
+        ImportSelectedUserCommand = new AsyncRelayCommand(
+            ImportSelectedUserAsync,
+            () => !IsBusy && SelectedDeviceUser is not null && _host.Access.Can(Permission.ImportDeviceUsers));
+        AddDiscoveredCommand = new AsyncRelayCommand(
+            AddDiscoveredAsync,
+            () => !IsBusy && SelectedScanResult?.CanAdd == true && _host.Access.Can(Permission.ManageDevices));
         PullAllCommand = new AsyncRelayCommand(PullAllAsync, () => !IsBusy);
         SyncAllCommand = new AsyncRelayCommand(SyncAllAsync, () => !IsBusy);
-        ToggleEnabledCommand = new AsyncRelayCommand(ToggleEnabledAsync, () => !IsBusy && SelectedDevice is not null);
-        ArchiveCommand = new AsyncRelayCommand(ArchiveAsync, () => !IsBusy && SelectedDevice is not null);
-        RestoreCommand = new AsyncRelayCommand(RestoreAsync, () => !IsBusy && SelectedDevice is not null);
+        ToggleEnabledCommand = new AsyncRelayCommand(
+            ToggleEnabledAsync,
+            () => !IsBusy && SelectedDevice is not null && _host.Access.Can(Permission.ManageDevices));
+        ArchiveCommand = new AsyncRelayCommand(
+            ArchiveAsync,
+            () => !IsBusy && SelectedDevice is not null && _host.Access.Can(Permission.ManageDevices));
+        RestoreCommand = new AsyncRelayCommand(
+            RestoreAsync,
+            () => !IsBusy && SelectedDevice is not null && _host.Access.Can(Permission.ManageDevices));
+
+        RaiseCommands();
     }
+
+    /// <summary>Admin-only capability flags bound by the view.</summary>
+    public bool CanManageDevices => _host.Access.Can(Permission.ManageDevices);
+    public bool CanManageDeviceNetwork => _host.Access.Can(Permission.ManageDeviceNetwork);
+    public bool CanImportDeviceUsers => _host.Access.Can(Permission.ImportDeviceUsers);
+
+    /// <summary>Alias used by role tests for the operator-allowed punch pull.</summary>
+    public AsyncRelayCommand PullCommand => PullSelectedCommand;
 
     public ObservableCollection<DeviceCardVm> Devices { get; } = [];
 
@@ -393,6 +428,11 @@ public sealed class DevicesViewModel : ObservableObject
 
     private void OpenNew()
     {
+        if (!Allowed(Permission.ManageDevices))
+        {
+            return;
+        }
+
         SelectedDevice = null;
         IsNewDevice = true;
         EditName = string.Empty;
@@ -440,6 +480,11 @@ public sealed class DevicesViewModel : ObservableObject
 
     private async Task SaveDeviceAsync()
     {
+        if (!Allowed(Permission.ManageDevices))
+        {
+            return;
+        }
+
         IsBusy = true;
         try
         {
@@ -515,6 +560,11 @@ public sealed class DevicesViewModel : ObservableObject
 
     private async Task ApplyNetworkAsync()
     {
+        if (!Allowed(Permission.ManageDeviceNetwork))
+        {
+            return;
+        }
+
         if (SelectedDevice is null)
         {
             return;
@@ -599,6 +649,11 @@ public sealed class DevicesViewModel : ObservableObject
 
     private async Task RebootAsync()
     {
+        if (!Allowed(Permission.ManageDeviceNetwork))
+        {
+            return;
+        }
+
         if (SelectedDevice is null)
         {
             return;
@@ -618,6 +673,11 @@ public sealed class DevicesViewModel : ObservableObject
 
     private async Task PowerOffAsync()
     {
+        if (!Allowed(Permission.ManageDeviceNetwork))
+        {
+            return;
+        }
+
         if (SelectedDevice is null)
         {
             return;
@@ -637,6 +697,11 @@ public sealed class DevicesViewModel : ObservableObject
 
     private async Task ClearAdminsAsync()
     {
+        if (!Allowed(Permission.ManageDeviceNetwork))
+        {
+            return;
+        }
+
         if (SelectedDevice is null)
         {
             return;
@@ -660,6 +725,11 @@ public sealed class DevicesViewModel : ObservableObject
 
     private async Task BeepAsync()
     {
+        if (!Allowed(Permission.ManageDeviceNetwork))
+        {
+            return;
+        }
+
         if (SelectedDevice is null)
         {
             return;
@@ -744,6 +814,11 @@ public sealed class DevicesViewModel : ObservableObject
 
     private async Task ImportAllUsersAsync()
     {
+        if (!Allowed(Permission.ImportDeviceUsers))
+        {
+            return;
+        }
+
         if (SelectedDevice is null)
         {
             return;
@@ -778,6 +853,11 @@ public sealed class DevicesViewModel : ObservableObject
 
     private async Task ImportSelectedUserAsync()
     {
+        if (!Allowed(Permission.ImportDeviceUsers))
+        {
+            return;
+        }
+
         if (SelectedDevice is null || SelectedDeviceUser is null)
         {
             return;
@@ -794,6 +874,11 @@ public sealed class DevicesViewModel : ObservableObject
 
     private async Task AddDiscoveredAsync()
     {
+        if (!Allowed(Permission.ManageDevices))
+        {
+            return;
+        }
+
         if (SelectedScanResult is null)
         {
             return;
@@ -862,6 +947,11 @@ public sealed class DevicesViewModel : ObservableObject
 
     private async Task ToggleEnabledAsync()
     {
+        if (!Allowed(Permission.ManageDevices))
+        {
+            return;
+        }
+
         if (SelectedDevice is null)
         {
             return;
@@ -879,6 +969,11 @@ public sealed class DevicesViewModel : ObservableObject
 
     private async Task ArchiveAsync()
     {
+        if (!Allowed(Permission.ManageDevices))
+        {
+            return;
+        }
+
         if (SelectedDevice is null)
         {
             return;
@@ -896,6 +991,11 @@ public sealed class DevicesViewModel : ObservableObject
 
     private async Task RestoreAsync()
     {
+        if (!Allowed(Permission.ManageDevices))
+        {
+            return;
+        }
+
         if (SelectedDevice is null)
         {
             return;
@@ -910,8 +1010,26 @@ public sealed class DevicesViewModel : ObservableObject
         }
     }
 
+    private bool Allowed(Permission permission)
+    {
+        var result = _host.Access.Ensure(permission);
+        if (result.Success)
+        {
+            return true;
+        }
+
+        NotifyForbidden(result);
+        return false;
+    }
+
+    private void NotifyForbidden(OperationResult result) =>
+        _ui.Notify(Labels.Error(result.ErrorCode, IsArabic), UiSeverity.Warning);
+
     private void RaiseCommands()
     {
+        AddByIpCommand.RaiseCanExecuteChanged();
+        SaveDeviceCommand.RaiseCanExecuteChanged();
+        ApplyNetworkCommand.RaiseCanExecuteChanged();
         PullSelectedCommand.RaiseCanExecuteChanged();
         SyncSelectedCommand.RaiseCanExecuteChanged();
         RebootCommand.RaiseCanExecuteChanged();
@@ -920,9 +1038,10 @@ public sealed class DevicesViewModel : ObservableObject
         BeepCommand.RaiseCanExecuteChanged();
         ReadUsersCommand.RaiseCanExecuteChanged();
         ImportAllUsersCommand.RaiseCanExecuteChanged();
+        ImportSelectedUserCommand.RaiseCanExecuteChanged();
+        AddDiscoveredCommand.RaiseCanExecuteChanged();
         ToggleEnabledCommand.RaiseCanExecuteChanged();
         ArchiveCommand.RaiseCanExecuteChanged();
         RestoreCommand.RaiseCanExecuteChanged();
-        SaveDeviceCommand.RaiseCanExecuteChanged();
     }
 }

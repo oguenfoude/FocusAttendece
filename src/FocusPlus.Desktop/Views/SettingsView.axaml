@@ -5,6 +5,11 @@
   <ScrollViewer x:Name="ContentScroll">
     <StackPanel Spacing="14">
 
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBlock x:Name="RoleLabel" Classes="kpi-label" VerticalAlignment="Center" />
+        <TextBlock Text="{Binding CurrentRoleText}" Classes="subtle" VerticalAlignment="Center" />
+      </StackPanel>
+
       <Border Classes="card">
         <StackPanel Spacing="10">
           <TextBlock x:Name="GeneralTitle" Classes="section-title" />
@@ -33,7 +38,8 @@
       </Border>
 
       <Grid ColumnDefinitions="*,*">
-        <Border Grid.Column="0" Classes="card" Margin="0,0,8,0">
+        <Border Grid.Column="0" Classes="card" Margin="0,0,8,0"
+                IsVisible="{Binding CanManageRules}">
           <DockPanel>
             <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
               <TextBlock x:Name="ShiftsTitle" Classes="section-title" VerticalAlignment="Center" Margin="0,0,8,0" />
@@ -82,7 +88,8 @@
       </Grid>
 
       <Grid ColumnDefinitions="*,*">
-        <Border Grid.Column="0" Classes="card" Margin="0,0,8,0">
+        <Border Grid.Column="0" Classes="card" Margin="0,0,8,0"
+                IsVisible="{Binding CanManageBackups}">
           <DockPanel>
             <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,10">
               <TextBlock x:Name="BackupTitle" Classes="section-title" />
@@ -151,7 +158,8 @@
           </DockPanel>
         </Border>
 
-        <Border Grid.Column="1" Classes="card" Margin="8,0,0,0">
+        <Border Grid.Column="1" Classes="card" Margin="8,0,0,0"
+                IsVisible="{Binding CanManageOperators}">
           <DockPanel>
             <TextBlock x:Name="OperatorsTitle" Classes="section-title" DockPanel.Dock="Top" Margin="0,0,0,10" />
             <ItemsControl ItemsSource="{Binding Operators}">

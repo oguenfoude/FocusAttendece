@@ -15,7 +15,8 @@
                       VerticalAlignment="Center" />
             <Button x:Name="ScanButton" Classes="primary" Command="{Binding ScanCommand}" />
             <Button x:Name="RefreshButton" Classes="ghost" Click="Refresh_Click" />
-            <Button x:Name="AddButton" Classes="ghost" Command="{Binding AddByIpCommand}" />
+            <Button x:Name="AddButton" Classes="ghost" Command="{Binding AddByIpCommand}"
+                    IsVisible="{Binding CanManageDevices}" />
           </StackPanel>
         </Grid>
       </Border>
@@ -84,7 +85,8 @@
                         <TextBlock Grid.Row="2" Text="{Binding StateText}" Classes="subtle" TextWrapping="Wrap" />
                         <Button Grid.Row="3" x:Name="AddFound" Classes="ghost" Margin="0,6,0,0"
                                 Content="+" Command="{Binding $parent[ItemsControl].DataContext.AddDiscoveredCommand}"
-                                CommandParameter="{Binding}" />
+                                CommandParameter="{Binding}"
+                                IsVisible="{Binding $parent[UserControl].DataContext.CanManageDevices}" />
                       </Grid>
                     </Border>
                   </DataTemplate>
@@ -128,6 +130,7 @@
           <TextBlock x:Name="GatewayLabel" Classes="kpi-label" />
           <TextBox Text="{Binding EditGateway}" Classes="technical" />
           <Button x:Name="ApplyNetworkButton" Classes="ghost" Command="{Binding ApplyNetworkCommand}"
+                  IsVisible="{Binding CanManageDeviceNetwork}"
                   HorizontalAlignment="Left" Margin="0,2,0,2" />
           <TextBlock x:Name="NoteLabel" Classes="kpi-label" />
           <TextBox Text="{Binding EditNote}" AcceptsReturn="True" Height="70" />
@@ -156,8 +159,10 @@
                 </ListBox.ItemTemplate>
               </ListBox>
               <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
-                <Button x:Name="ImportAllButton" Classes="ghost" Command="{Binding ImportAllUsersCommand}" />
-                <Button x:Name="ImportSelectedButton" Classes="ghost" Command="{Binding ImportSelectedUserCommand}" />
+                <Button x:Name="ImportAllButton" Classes="ghost" Command="{Binding ImportAllUsersCommand}"
+                        IsVisible="{Binding CanImportDeviceUsers}" />
+                <Button x:Name="ImportSelectedButton" Classes="ghost" Command="{Binding ImportSelectedUserCommand}"
+                        IsVisible="{Binding CanImportDeviceUsers}" />
               </WrapPanel>
             </StackPanel>
           </Border>
@@ -166,14 +171,17 @@
                      IsVisible="{Binding HasInfoDump}" MaxHeight="160" />
 
           <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
-            <Button x:Name="SaveButton" Classes="primary" Command="{Binding SaveDeviceCommand}" />
+            <Button x:Name="SaveButton" Classes="primary" Command="{Binding SaveDeviceCommand}"
+                    IsVisible="{Binding CanManageDevices}" />
             <Button x:Name="PullButton" Classes="ghost" Command="{Binding PullSelectedCommand}" />
             <Button x:Name="SyncButton" Classes="ghost" Command="{Binding SyncSelectedCommand}" />
             <Button x:Name="RebootButton" Classes="ghost" Command="{Binding RebootCommand}" />
             <Button x:Name="UsersButton" Classes="ghost" Command="{Binding ReadUsersCommand}" />
             <Button x:Name="DumpButton" Classes="ghost" Command="{Binding DumpInfoCommand}" />
-            <Button x:Name="ArchiveButton" Classes="ghost" Command="{Binding ArchiveCommand}" />
-            <Button x:Name="RestoreButton" Classes="ghost" Command="{Binding RestoreCommand}" />
+            <Button x:Name="ArchiveButton" Classes="ghost" Command="{Binding ArchiveCommand}"
+                    IsVisible="{Binding CanManageDevices}" />
+            <Button x:Name="RestoreButton" Classes="ghost" Command="{Binding RestoreCommand}"
+                    IsVisible="{Binding CanManageDevices}" />
             <Button x:Name="CloseButton" Classes="ghost" Command="{Binding CloseDrawerCommand}" />
           </WrapPanel>
         </StackPanel>

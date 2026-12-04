@@ -162,4 +162,9 @@
   <sys:String x:Key="ChangePassword">Changer le mot de passe</sys:String>
   <sys:String x:Key="PasswordChanged">Mot de passe modifié avec succès.</sys:String>
   <sys:String x:Key="PasswordMismatch">Les deux mots de passe ne correspondent pas.</sys:String>
+  <sys:String x:Key="Forbidden">Action non autorisée pour ce compte.</sys:String>
+  <sys:String x:Key="Role">Rôle</sys:String>
+  <sys:String x:Key="RoleSuperAdmin">Administrateur</sys:String>
+  <sys:String x:Key="RoleOperator">Superviseur présence</sys:String>
+  <sys:String x:Key="AdminOnly">Réservé à l'administrateur.</sys:String>
 </ResourceDictionary>

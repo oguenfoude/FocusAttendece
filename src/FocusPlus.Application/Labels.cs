@@ -121,10 +121,11 @@ public static class Labels
             ErrorCodes.LastDefaultRule => arabic ? "لا يمكن أرشفة آخر وردية متبقية." : "Impossible d'archiver la dernière règle de travail.",
             ErrorCodes.InUse => arabic ? "لا يمكن الحذف: العنصر مستعمل من طرف موظفين أو مصالح." : "Suppression impossible : élément utilisé par des employés ou services.",
             ErrorCodes.InvalidRange => arabic ? "المدى الزمني غير صالح." : "Plage de dates invalide.",
+            ErrorCodes.Forbidden => arabic ? "غير مسموح لهذا الحساب بتنفيذ هذه العملية." : "Action non autorisée pour ce compte.",
             _ => arabic ? "حدث خطأ غير متوقع." : "Une erreur inattendue est survenue."
         };
 
-        if (!string.IsNullOrWhiteSpace(detail) && code is not (ErrorCodes.Required or ErrorCodes.DeviceUnreachable or ErrorCodes.InvalidCredentials))
+        if (!string.IsNullOrWhiteSpace(detail) && code is not (ErrorCodes.Required or ErrorCodes.DeviceUnreachable or ErrorCodes.InvalidCredentials or ErrorCodes.Forbidden))
         {
             return $"{prefix} — {message} ({detail})";
         }

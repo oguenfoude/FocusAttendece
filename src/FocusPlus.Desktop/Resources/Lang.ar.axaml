@@ -162,4 +162,9 @@
   <sys:String x:Key="ChangePassword">تغيير كلمة المرور</sys:String>
   <sys:String x:Key="PasswordChanged">تم تغيير كلمة المرور بنجاح.</sys:String>
   <sys:String x:Key="PasswordMismatch">كلمتا المرور غير متطابقتين.</sys:String>
+  <sys:String x:Key="Forbidden">غير مسموح لهذا الحساب بتنفيذ هذه العملية.</sys:String>
+  <sys:String x:Key="Role">الدور</sys:String>
+  <sys:String x:Key="RoleSuperAdmin">مدير النظام</sys:String>
+  <sys:String x:Key="RoleOperator">مشرف الحضور</sys:String>
+  <sys:String x:Key="AdminOnly">متاح لمدير النظام فقط.</sys:String>
 </ResourceDictionary>

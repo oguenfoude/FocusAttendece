@@ -1,3 +1,4 @@
+using FocusPlus.Application.Security;
 using FocusPlus.Application.Services;
 using FocusPlus.Data;
 using FocusPlus.Data.Repositories;
@@ -20,6 +21,7 @@ public sealed class AppHost : IAsyncDisposable
 
         Db = new Database(Path.Combine(DataDirectory, "focus-attendance.db"));
         Logger = new AppLogger(Path.Combine(DataDirectory, "Logs"));
+        Access = new AccessService(Session);
 
         Sites = new SiteRepository(Db);
         Departments = new DepartmentRepository(Db);
@@ -68,6 +70,9 @@ public sealed class AppHost : IAsyncDisposable
     public AppLogger Logger { get; }
 
     public AppSession Session { get; } = new();
+
+    /// <summary>Role gate shared by every view-model; built from the live <see cref="Session"/>.</summary>
+    public AccessService Access { get; }
 
     public SiteRepository Sites { get; }
 
